@@ -27,6 +27,13 @@ project that needs it, so each repo runs the workflow that fits it.
   `stow -t ~ --adopt claude`, review `git diff`, and `git checkout` what you
   do not keep.
 
+## Renderer
+
+`"tui": "default"` pins the classic renderer. With `tui` unset, Claude Code
+can pick fullscreen from a server-side gate. Fullscreen draws on the
+alternate screen, so herdr and tmux copy mode see no scrollback, and only
+the mouse wheel scrolls. `/tui fullscreen` writes this key; revert it.
+
 ## Global tools (kept light)
 
 Every session gets RTK (see the root `CLAUDE.md`), one local hook, and two

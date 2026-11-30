@@ -281,5 +281,6 @@
   },
   "outputStyle": "ASD-STE100",
   "editorMode": "vim",
-  "agentPushNotifEnabled": true
+  "agentPushNotifEnabled": true,
+  "tui": "default"
 }
