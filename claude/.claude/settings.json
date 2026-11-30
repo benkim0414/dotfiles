@@ -6,7 +6,6 @@
     "DISABLE_COST_WARNINGS": "1"
   },
   "permissions": {
-    "defaultMode": "auto",
     "allow": [
       "Read",
       "Glob",
@@ -222,9 +221,9 @@
       "mcp__atlassian__confluence_set_page_restrictions",
       "mcp__slack__slack_post_message",
       "mcp__slack__slack_reply_to_thread"
-    ]
+    ],
+    "defaultMode": "auto"
   },
-  "outputStyle": "ASD-STE100",
   "model": "opus[1m]",
   "hooks": {
     "PreToolUse": [
@@ -280,5 +279,7 @@
     "type": "command",
     "command": "$HOME/.claude/statusline.sh"
   },
-  "editorMode": "vim"
+  "outputStyle": "ASD-STE100",
+  "editorMode": "vim",
+  "agentPushNotifEnabled": true
 }
