@@ -2,7 +2,7 @@
   "$schema": "https://pi.dev/schemas/settings.schema.json",
   "defaultModel": "gpt-6.1-sol",
   "defaultProvider": "openai-codex",
-  "lastChangelogVersion": "1.6.1",
+  "lastChangelogVersion": "1.7.0",
   "theme": "dark",
   "defaultProjectTrust": "ask",
   "enableSkillCommands": true,
