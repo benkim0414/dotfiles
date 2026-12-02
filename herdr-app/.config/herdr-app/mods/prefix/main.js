@@ -1,7 +1,7 @@
 // The shared Ctrl+S keymap. Use the full keystroke so n and Shift+N differ.
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { run, props, focused, closeOverlay, theme, spaces, panes, layout, window, shared, setShared } from "herdr";
+import { run, props, focused, closeOverlay, openOverlay, theme, spaces, panes, layout, window, shared, setShared } from "herdr";
 
 const ACTIONS = {
   "shift-n": ["space.new", {}],
@@ -78,6 +78,31 @@ const CHEATSHEETS = {
     ["Focus down", "↓"],
   ]],
 };
+
+// Copy mode's panel: Herdr's popup at the bottom center, above the status bar.
+// Popups have no bottom anchor, so the point comes from the window's size.
+const COPY_PANEL = { width: 700, height: 48, bottom: 40 };
+
+function copyModeOverlay(size) {
+  const { width, height, bottom } = COPY_PANEL;
+  const w = Math.min(width, size.width);
+  return {
+    mod: "copy-mode",
+    kind: "popup",
+    width: w,
+    height,
+    at: { x: Math.max(0, Math.round((size.width - w) / 2)), y: Math.max(0, size.height - height - bottom) },
+  };
+}
+
+function openCopyMode() {
+  // The global window is GPUI's; the herdr import named window is another thing.
+  const size = globalThis.window?.viewport_size?.();
+  if (!size) {
+    return run("mod.open", { name: "copy-mode" });
+  }
+  return openOverlay(copyModeOverlay(size));
+}
 
 function keycap(key, t) {
   return div().flex_none().px(5).rounded(4).border_1().border_color(t.border)
@@ -241,7 +266,7 @@ export default class Prefix extends View {
     const action = prefixAction(key);
     closeOverlay(overlay);
     if (key === "[" || key === "bracketleft") {
-      return run("mod.open", { name: "copy-mode" });
+      return openCopyMode();
     }
     if (key === "b") {
       return toggleSidebarRail();

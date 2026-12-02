@@ -57,7 +57,8 @@ const shared = key => state.get(key);
 const setShared = (key, value) => state.set(key, value);
 const source = readFileSync(new URL('mods/prefix/main.js', app), 'utf8')
   .replace(/^import .*;$/gm, '').replace('export default ', '');
-const Prefix = new Function('View', 'div', 'v_flex', 'h_flex', 'theme', 'props', 'closeOverlay', 'run', 'spaces', 'focused', 'panes', 'layout', 'window', 'shared', 'setShared', `${source}\nreturn Prefix;`)(class {}, div, div, div, theme, props, closeOverlay, run, spaces, focused, panes, layout, window, shared, setShared);
+const openOverlay = spec => calls.push(['openOverlay', spec]);
+const Prefix = new Function('View', 'div', 'v_flex', 'h_flex', 'theme', 'props', 'closeOverlay', 'openOverlay', 'run', 'spaces', 'focused', 'panes', 'layout', 'window', 'shared', 'setShared', `${source}\nreturn Prefix;`)(class {}, div, div, div, theme, props, closeOverlay, openOverlay, run, spaces, focused, panes, layout, window, shared, setShared);
 const ctx = {focus_handle: () => ({focus() {}}), stop_propagation() {}, notify() {}};
 function renderKeys() {
   keycaps = [];
@@ -125,11 +126,21 @@ it('dismisses the overlay without running an action for unmapped n chords', () =
   }
 });
 
-it('opens copy mode on prefix [', () => {
-  for (const chord of ['[', 'bracketleft']) {
-    press('[', chord);
-    assert.deepEqual(calls, [['close', 'test-overlay'], ['mod.open', {name: 'copy-mode'}]]);
+it('opens copy mode on prefix [ at the bottom center of the window', () => {
+  globalThis.window = {viewport_size: () => ({width: 2000, height: 1000})};
+  try {
+    for (const chord of ['[', 'bracketleft']) {
+      press('[', chord);
+      assert.deepEqual(calls, [['close', 'test-overlay'], ['openOverlay', {
+        mod: 'copy-mode', kind: 'popup', width: 700, height: 48, at: {x: 650, y: 912},
+      }]]);
+    }
+  } finally {
+    delete globalThis.window;
   }
+  // Without a window size, open it where its mod.json says.
+  press('[');
+  assert.deepEqual(calls, [['close', 'test-overlay'], ['mod.open', {name: 'copy-mode'}]]);
 });
 
 it('splits down on prefix s and right on prefix v', () => {
