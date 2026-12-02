@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { strict as assert } from 'node:assert';
-import { it } from 'node:test';
+import { it, beforeEach } from 'node:test';
 
 const app = new URL('../../.config/herdr-app/', import.meta.url);
 let keyDown;
@@ -17,60 +17,89 @@ const div = () => {
   return el;
 };
 
-// A fake terminal: 100 rows of history, 80 columns, program cursor at row 90, col 4.
-const ROWS = 100;
+// A fake terminal: 100 rows of history and screen, 80 columns, a 20-row view at the bottom.
+// Herdr applies a command at once (real*) but mods see it a frame later.
 const COLS = 80;
-const CURSOR = {row: 90, col: 4};
+let total;
+let len;
+let alternate;
+let cursorAt;
 let calls;
-// Herdr applies a command at once (real) but mods see it a frame later (selection).
 let real;
 let selection;
+let realOffset;
+let offset;
 let terminal;
+let reportsSize;
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 const STEPS = {
   left: e => ({row: e.row, col: clamp(e.col - 1, 0, COLS - 1)}),
   right: e => ({row: e.row, col: clamp(e.col + 1, 0, COLS - 1)}),
-  up: e => ({row: clamp(e.row - 1, 0, ROWS - 1), col: e.col}),
-  down: e => ({row: clamp(e.row + 1, 0, ROWS - 1), col: e.col}),
-  page_up: e => ({row: clamp(e.row - 20, 0, ROWS - 1), col: e.col}),
-  page_down: e => ({row: clamp(e.row + 20, 0, ROWS - 1), col: e.col}),
+  up: e => ({row: clamp(e.row - 1, 0, total - 1), col: e.col}),
+  down: e => ({row: clamp(e.row + 1, 0, total - 1), col: e.col}),
+  page_up: e => ({row: clamp(e.row - len, 0, total - 1), col: e.col}),
+  page_down: e => ({row: clamp(e.row + len, 0, total - 1), col: e.col}),
   home: () => ({row: 0, col: 0}),
-  end: () => ({row: ROWS - 1, col: COLS - 1}),
+  end: () => ({row: total - 1, col: COLS - 1}),
   line_start: e => ({row: e.row, col: 0}),
   line_end: e => ({row: e.row, col: COLS - 1}),
 };
+const width = s => s && (Math.abs(s.end.row - s.start.row) * COLS + Math.abs(s.end.col - s.start.col) + 1);
+let widest;
 const run = (name, args) => {
   calls.push([name, args]);
   if (name === 'terminal.select') {
-    const at = args.at === 'cursor' ? CURSOR : args.at;
+    const at = args.at === 'cursor' ? cursorAt : args.at;
+    if (at.row < 0 || at.row >= total || at.col < 0 || at.col >= COLS) {
+      throw new Error('select outside the screen and history: ' + JSON.stringify(at));
+    }
     real = {start: {...at}, end: {...at}};
   } else if (name === 'terminal.adjust_selection') {
     real = {start: real.start, end: STEPS[args.direction](real.end)};
   } else if (name === 'terminal.clear_selection') {
     real = null;
+  } else if (name === 'terminal.scroll') {
+    realOffset = args.to === 'bottom' ? total - len : clamp(realOffset + args.lines, 0, total - len);
   }
+  widest = Math.max(widest, width(real) ?? 0);
 };
-const frame = async () => { selection = real; };
+const frame = async () => { selection = real; offset = realOffset; };
 const focused = () => ({terminal, selection});
+const terminals = () => reportsSize ? [{address: 't1', cols: COLS, rows: len}] : [];
+const panes = () => [{terminal: 't1', scroll: alternate ? null : {total, offset, len, from_bottom: total - len - offset}}];
 const props = () => ({overlay: 'test-overlay'});
 const closeOverlay = id => calls.push(['close', id]);
 const theme = () => ({});
 const source = readFileSync(new URL('mods/copy-mode/main.js', app), 'utf8')
   .replace(/^import .*;$/gm, '').replace('export default ', '').replace(/^export function/gm, 'function');
-const [CopyMode, copyKey] = new Function('View', 'div', 'h_flex', 'run', 'props', 'focused', 'closeOverlay', 'theme',
-  `${source}\nreturn [CopyMode, copyKey];`)(class {}, div, div, run, props, focused, closeOverlay, theme);
+const [CopyMode, copyKey, target] = new Function(
+  'View', 'div', 'h_flex', 'run', 'props', 'focused', 'closeOverlay', 'theme', 'terminals', 'panes',
+  `${source}\nreturn [CopyMode, copyKey, target];`,
+)(class {}, div, div, run, props, focused, closeOverlay, theme, terminals, panes);
 const ctx = {focus_handle: () => ({focus() {}}), stop_propagation() {}, notify() {}, sleep: frame};
 let mode;
+
+beforeEach(() => {
+  total = 100;
+  len = 20;
+  alternate = false;
+  reportsSize = true;
+  cursorAt = {row: 90, col: 4};
+});
 
 async function open(id = 't1') {
   calls = [];
   real = null;
   selection = null;
+  realOffset = total - len;
+  offset = realOffset;
   terminal = id;
   mode = new CopyMode();
   mode.init({}, ctx);
   mode.render();
   await mode.idle;
+  calls = [];
+  widest = 1;
 }
 
 // Sends the keys at once, as fast typing or a held key does, then waits for the queue.
@@ -79,30 +108,41 @@ async function send(...keys) {
     keyDown({key: keystroke === 'escape' ? 'escape' : keystroke.replace(/^.*-/, ''), keystroke}, ctx);
   }
   await mode.idle;
+  await frame();
 }
 
 const names = () => calls.map(([name]) => name);
 const sel = (r1, c1, r2 = r1, c2 = c1) => ({start: {row: r1, col: c1}, end: {row: r2, col: c2}});
 
 it('starts with a one-cell selection at the program cursor', async () => {
-  await open();
+  calls = [];
+  terminal = 't1';
+  real = null;
+  selection = null;
+  mode = new CopyMode();
+  mode.init({}, ctx);
+  await mode.idle;
   assert.deepEqual(calls, [['terminal.select', {terminal: 't1', at: 'cursor', mode: 'cell'}]]);
   assert.deepEqual(selection, sel(90, 4));
 });
 
 it('closes at once without touching a terminal when a mod pane has focus', async () => {
-  await open(null);
-  assert.deepEqual(calls, [['close', 'test-overlay']]);
-  await send('j', 'q');
+  calls = [];
+  terminal = null;
+  mode = new CopyMode();
+  mode.init({}, ctx);
+  await mode.idle;
   assert.deepEqual(calls, [['close', 'test-overlay']]);
 });
 
-it('moves a one-cell cursor with hjkl before a selection starts', async () => {
+it('moves a one-cell cursor with hjkl and never shows a wider selection', async () => {
   await open();
   await send('k', 'k', 'h');
   assert.deepEqual(selection, sel(88, 3));
   await send('l', 'j');
   assert.deepEqual(selection, sel(89, 4));
+  assert.equal(widest, 1);
+  assert.ok(!names().includes('terminal.adjust_selection'));
 });
 
 it('repeats a motion by its count and resets the count after', async () => {
@@ -111,6 +151,14 @@ it('repeats a motion by its count and resets the count after', async () => {
   assert.deepEqual(selection, sel(80, 4));
   await send('k');
   assert.deepEqual(selection, sel(79, 4));
+});
+
+it('stops at the edges of the screen and history', async () => {
+  await open();
+  await send('2', '0', 'j', '9', '0', 'l');
+  assert.deepEqual(selection, sel(99, 79));
+  await send('shift-g', '0');
+  assert.deepEqual(selection, sel(99, 0));
 });
 
 it('reads 0 without a count as the line start', async () => {
@@ -123,22 +171,72 @@ it('reads 0 without a count as the line start', async () => {
   assert.deepEqual(selection, sel(90, 0));
 });
 
-it('jumps to the top on gg and to the bottom on G', async () => {
+it('jumps to the top on gg and to the bottom on G and scrolls the view there', async () => {
   await open();
   await send('g');
   assert.deepEqual(selection, sel(90, 4));
   await send('g');
   assert.deepEqual(selection, sel(0, 0));
+  assert.equal(offset, 0);
   await send('shift-g');
-  assert.deepEqual(selection, sel(ROWS - 1, COLS - 1));
+  assert.deepEqual(selection, sel(99, 0));
+  assert.equal(offset, 80);
+  assert.equal(widest, 1);
 });
 
-it('pages with Ctrl+U and Ctrl+D', async () => {
+it('scrolls the view with the cursor when it leaves the view', async () => {
+  await open();
+  await send('1', '0', 'k');
+  assert.equal(offset, 80);
+  await send('1', '0', 'k');
+  assert.deepEqual(selection, sel(70, 4));
+  assert.equal(offset, 70);
+});
+
+it('moves half a page with Ctrl+U and Ctrl+D and a page with Ctrl+B and Ctrl+F, view and all', async () => {
   await open();
   await send('ctrl-u');
+  assert.deepEqual(selection, sel(80, 4));
+  assert.equal(offset, 70);
+  await send('ctrl-u', 'ctrl-u');
+  assert.deepEqual(selection, sel(60, 4));
+  assert.equal(offset, 50);
+  await send('ctrl-b');
+  assert.deepEqual(selection, sel(40, 4));
+  assert.equal(offset, 30);
+  await send('ctrl-f', 'ctrl-d');
   assert.deepEqual(selection, sel(70, 4));
-  await send('ctrl-d');
-  assert.deepEqual(selection, sel(90, 4));
+  assert.equal(offset, 60);
+  assert.equal(widest, 1);
+});
+
+it('reaches the top of the history with repeated Ctrl+U', async () => {
+  await open();
+  for (let i = 0; i < 10; i++) {
+    await send('ctrl-u');
+  }
+  assert.deepEqual(selection, sel(0, 4));
+  assert.equal(offset, 0);
+});
+
+it('uses the screen rows as bounds on the alternate screen and does not scroll', async () => {
+  alternate = true;
+  cursorAt = {row: 10, col: 4};
+  total = len;
+  await open();
+  await send('2', '0', 'j');
+  assert.deepEqual(selection, sel(19, 4));
+  await send('g', 'g');
+  assert.deepEqual(selection, sel(0, 0));
+  assert.ok(!names().includes('terminal.scroll'));
+});
+
+it('falls back to adjust_selection when Herdr reports no size', async () => {
+  reportsSize = false;
+  await open();
+  await send('k', 'k');
+  assert.deepEqual(selection, sel(88, 4));
+  assert.ok(names().includes('terminal.adjust_selection'));
 });
 
 it('keeps the anchor in select state, copies, clears and closes on y', async () => {
@@ -150,13 +248,18 @@ it('keeps the anchor in select state, copies, clears and closes on y', async () 
   assert.deepEqual(calls, [['terminal.copy', {}], ['terminal.clear_selection', {terminal: 't1'}], ['close', 'test-overlay']]);
 });
 
+it('moves half a page in select state', async () => {
+  await open();
+  await send('v', 'ctrl-u');
+  assert.deepEqual(selection, sel(90, 4, 80, 4));
+});
+
 it('selects whole lines after V', async () => {
   await open();
   await send('shift-v');
   assert.deepEqual(calls.at(-1), ['terminal.select', {terminal: 't1', at: {row: 90, col: 4}, mode: 'line'}]);
   await send('k');
-  assert.deepEqual(selection.start, {row: 90, col: 4});
-  assert.deepEqual(selection.end, {row: 89, col: 4});
+  assert.deepEqual(selection, sel(90, 4, 89, 4));
 });
 
 it('drops the selection back to a cursor when v is pressed again', async () => {
@@ -190,37 +293,37 @@ for (const key of ['q', 'escape', 'ctrl-c', 'ctrl-s']) {
   });
 }
 
-it('moves the cursor when the selection shows up a frame late', async () => {
+it('returns the view to the bottom on quit after it scrolled', async () => {
   await open();
-  assert.deepEqual(selection, sel(90, 4));
-  await send('k', 'k', 'k', 'h');
-  assert.deepEqual(selection, sel(87, 3));
-  await send('ctrl-u', 'ctrl-u');
-  assert.deepEqual(selection, sel(47, 3));
+  await send('g', 'g');
+  calls = [];
+  await send('q');
+  assert.deepEqual(calls, [
+    ['terminal.clear_selection', {terminal: 't1'}],
+    ['terminal.scroll', {terminal: 't1', to: 'bottom'}],
+    ['close', 'test-overlay'],
+  ]);
 });
 
 it('drops waiting motions when a quit key arrives', async () => {
   await open();
-  calls = [];
   for (const keystroke of ['k', 'k', 'q']) {
     keyDown({key: keystroke, keystroke}, ctx);
   }
   await mode.idle;
   assert.deepEqual(calls.at(-2), ['terminal.clear_selection', {terminal: 't1'}]);
   assert.deepEqual(calls.at(-1), ['close', 'test-overlay']);
-  assert.equal(calls.filter(([name]) => name === 'terminal.adjust_selection').length, 1);
+  assert.equal(calls.filter(([name]) => name === 'terminal.select').length, 1);
 });
 
 it('ignores unmapped keys', async () => {
   await open();
-  calls = [];
   await send('x', 'ctrl-a');
   assert.deepEqual(calls, []);
 });
 
 it('clears the selection once when Herdr closes the popup', async () => {
   await open();
-  calls = [];
   await mode.close();
   await mode.close();
   assert.deepEqual(calls, [['terminal.clear_selection', {terminal: 't1'}]]);
@@ -231,9 +334,12 @@ it('clears the selection once when Herdr closes the popup', async () => {
   assert.deepEqual(calls, []);
 });
 
-it('maps keys to actions without side effects', () => {
+it('maps keys to steps and motions to cells without side effects', () => {
   const start = {mode: 'move', count: '', pendingG: false};
-  assert.deepEqual(copyKey(start, 'j').actions, [['adjust', 'down'], ['collapse']]);
-  assert.deepEqual(copyKey({...start, mode: 'cell'}, 'j').actions, [['adjust', 'down']]);
-  assert.deepEqual(copyKey({...start, count: '3'}, 'shift-g').actions, [['adjust', 'end'], ['collapse']]);
+  assert.deepEqual(copyKey(start, 'j').actions, [['move', 'down', 1, false]]);
+  assert.deepEqual(copyKey({...start, mode: 'cell'}, 'j').actions, [['move', 'down', 1, true]]);
+  assert.deepEqual(copyKey({...start, count: '3'}, 'shift-g').actions, [['move', 'bottom', 1, false]]);
+  const g = {cols: 80, total: 100, len: 20};
+  assert.deepEqual(target({row: 5, col: 5}, 'half_up', 1, g), {row: 0, col: 5});
+  assert.deepEqual(target({row: 5, col: 5}, 'line_end', 1, g), {row: 5, col: 79});
 });

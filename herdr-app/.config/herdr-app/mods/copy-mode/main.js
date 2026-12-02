@@ -1,8 +1,8 @@
 // A vi-style copy mode for the focused terminal (tmux and herdr TUI muscle memory).
-// The selection is the cursor: a one-cell selection in move state, anchor..end in select state.
+// The selection is the cursor: one cell in move state, anchor..end in select state.
 import { View, div } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { run, props, focused, closeOverlay, theme } from "herdr";
+import { run, props, focused, closeOverlay, theme, terminals, panes } from "herdr";
 
 const MOTIONS = {
   h: "left", left: "left",
@@ -11,14 +11,17 @@ const MOTIONS = {
   l: "right", right: "right",
   "^": "line_start", "shift-^": "line_start", "shift-6": "line_start", home: "line_start",
   $: "line_end", "shift-$": "line_end", "shift-4": "line_end", end: "line_end",
-  "shift-g": "end",
-  "ctrl-b": "page_up", "ctrl-u": "page_up", pageup: "page_up",
-  "ctrl-f": "page_down", "ctrl-d": "page_down", pagedown: "page_down",
+  "shift-g": "bottom",
+  "ctrl-u": "half_up", "ctrl-d": "half_down",
+  "ctrl-b": "page_up", pageup: "page_up",
+  "ctrl-f": "page_down", pagedown: "page_down",
 };
+// Motions that a count does not repeat.
+const ABSOLUTE = new Set(["top", "bottom", "line_start", "line_end"]);
 const QUIT = new Set(["q", "escape", "ctrl-c", "ctrl-s"]);
 const YANK = new Set(["y", "enter"]);
 const MAX_COUNT = 999;
-// focused().selection updates a frame or more after a command, not when run() returns.
+// focused().selection and panes() show a command's result a frame or more after run().
 const SETTLE_STEP_MS = 8;
 const SETTLE_LIMIT_MS = 150;
 
@@ -35,7 +38,9 @@ function keycap(key, t) {
     .bg(t.surface).text_size(11).font_semibold().text_color(t.accent).child(key);
 }
 
-// Maps one keystroke to the next state and the commands to run, without side effects.
+const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
+
+// Maps one keystroke to the next state and the steps to run, without side effects.
 // state: { mode: "move" | "cell" | "line", count: string, pendingG: boolean }
 export function copyKey(state, key) {
   const next = { ...state, pendingG: false };
@@ -63,31 +68,66 @@ export function copyKey(state, key) {
     next.mode = mode;
     return { state: next, actions: [["select", mode]] };
   }
-  let direction;
+  let motion;
   if (key === "g") {
     if (!state.pendingG) {
       next.count = state.count;
       next.pendingG = true;
       return { state: next, actions: [] };
     }
-    direction = "home";
+    motion = "top";
   } else if (key === "0") {
-    direction = "line_start";
+    motion = "line_start";
   } else {
-    direction = MOTIONS[key];
+    motion = MOTIONS[key];
   }
-  if (!direction) {
+  if (!motion) {
     return { state: next, actions: [] };
   }
-  let times = 1;
-  if (!["home", "end", "line_start", "line_end"].includes(direction)) {
-    times = Number(state.count) || 1;
+  let times = Number(state.count) || 1;
+  if (ABSOLUTE.has(motion)) {
+    times = 1;
   }
-  const actions = Array.from({ length: times }, () => ["adjust", direction]);
-  if (state.mode === "move") {
-    actions.push(["collapse"]);
+  return { state: next, actions: [["move", motion, times, state.mode !== "move"]] };
+}
+
+// The cell a motion reaches from `at`, inside the screen and history.
+// g: { cols, total, len } with rows counted from the oldest history row.
+export function target(at, motion, times, g) {
+  const half = Math.max(1, Math.floor(g.len / 2));
+  const rowStep = { up: -1, down: 1, half_up: -half, half_down: half, page_up: -g.len, page_down: g.len }[motion];
+  const colStep = { left: -1, right: 1 }[motion];
+  let { row, col } = at;
+  if (rowStep) {
+    row += rowStep * times;
+  } else if (colStep) {
+    col += colStep * times;
+  } else if (motion === "top") {
+    row = 0;
+    col = 0;
+  } else if (motion === "bottom") {
+    row = g.total - 1;
+    col = 0;
+  } else if (motion === "line_start") {
+    col = 0;
+  } else if (motion === "line_end") {
+    col = g.cols - 1;
   }
-  return { state: next, actions };
+  return { row: clamp(row, 0, g.total - 1), col: clamp(col, 0, g.cols - 1) };
+}
+
+// adjust_selection directions for select state. Half pages step a line at a time.
+function adjustSteps(motion, times, g) {
+  if (motion === "half_up" || motion === "half_down") {
+    const lines = g ? Math.max(1, Math.floor(g.len / 2)) : 1;
+    const dir = motion === "half_up" ? "up" : "down";
+    if (!g) {
+      return Array(times).fill(motion === "half_up" ? "page_up" : "page_down");
+    }
+    return Array(lines * times).fill(dir);
+  }
+  const dir = { top: "home", bottom: "end" }[motion] ?? motion;
+  return Array(times).fill(dir);
 }
 
 export default class CopyMode extends View {
@@ -95,10 +135,11 @@ export default class CopyMode extends View {
     this.cx = cx;
     this.state = { mode: "move", count: "", pendingG: false };
     this.closed = false;
+    this.scrolled = false;
     this.queue = [];
     this.idle = Promise.resolve();
     this.terminal = focused()?.terminal ?? null;
-    this.cursor = "cursor";
+    this.cursor = null;
     this.handle = cx.focus_handle();
     this.handle.focus();
     if (!this.terminal) {
@@ -106,7 +147,7 @@ export default class CopyMode extends View {
       this.closeSelf();
       return;
     }
-    this.enqueue([["select", "cell"]]);
+    this.enqueue([["start"]]);
   }
 
   closeSelf() {
@@ -124,45 +165,121 @@ export default class CopyMode extends View {
     return current.selection ?? null;
   }
 
-  // Waits until the selection differs from `before`, then takes its end as the cursor.
-  // A motion at an edge changes nothing, so stop waiting after a limit.
-  async settle(before) {
+  // Size and view of the terminal, read fresh. Null when Herdr does not report them.
+  // The alternate screen (vim, less) has no history: its rows are the screen rows.
+  geometry() {
+    const record = terminals().find(t => t.address === this.terminal);
+    if (!record?.cols || !record?.rows) {
+      return null;
+    }
+    const pane = panes().find(p => p.terminal === this.terminal);
+    if (!pane) {
+      return null;
+    }
+    if (!pane.scroll) {
+      return { cols: record.cols, total: record.rows, len: record.rows, offset: 0, history: false };
+    }
+    const { total, offset, len } = pane.scroll;
+    return { cols: record.cols, total, len, offset, history: true };
+  }
+
+  // Waits until read() differs from `before`. A step at an edge changes nothing,
+  // so stop waiting after a limit.
+  async settle(read, before) {
     const old = JSON.stringify(before);
     for (let waited = 0; waited < SETTLE_LIMIT_MS; waited += SETTLE_STEP_MS) {
       await this.cx.sleep(SETTLE_STEP_MS);
-      if (JSON.stringify(this.selection()) !== old) {
-        break;
+      if (JSON.stringify(read()) !== old) {
+        return;
       }
     }
+  }
+
+  async readCursor(before) {
+    await this.settle(() => this.selection(), before);
     const now = this.selection();
     if (now) {
       this.cursor = now.end;
     }
-    return now;
   }
 
-  async command(name, args) {
-    const before = this.selection();
-    run(name, args);
-    return this.settle(before);
+  select(at, mode) {
+    run("terminal.select", { terminal: this.terminal, at, mode });
   }
 
-  async apply([action, arg]) {
-    const terminal = this.terminal;
-    if (action === "adjust") {
-      await this.command("terminal.adjust_selection", { terminal, direction: arg });
-    } else if (action === "select") {
-      await this.command("terminal.select", { terminal, at: this.cursor, mode: arg });
-    } else if (action === "collapse") {
-      const now = this.selection();
-      const single = now && now.start.row === now.end.row && now.start.col === now.end.col;
-      if (!single) {
-        await this.command("terminal.select", { terminal, at: this.cursor, mode: "cell" });
+  async scroll(lines) {
+    if (!lines) {
+      return;
+    }
+    const before = this.geometry()?.offset;
+    run("terminal.scroll", { terminal: this.terminal, lines });
+    this.scrolled = true;
+    await this.settle(() => this.geometry()?.offset, before);
+  }
+
+  // Scrolls the view by `delta` (half and full pages), then just enough to show `row`.
+  async follow(row, delta) {
+    let g = this.geometry();
+    if (!g?.history) {
+      return;
+    }
+    if (delta) {
+      await this.scroll(clamp(g.offset + delta, 0, g.total - g.len) - g.offset);
+      g = this.geometry();
+    }
+    if (row < g.offset) {
+      await this.scroll(row - g.offset);
+    } else if (row > g.offset + g.len - 1) {
+      await this.scroll(row - (g.offset + g.len - 1));
+    }
+  }
+
+  async move(motion, times, selecting) {
+    const g = this.geometry();
+    if (selecting || !g || !this.cursor) {
+      // adjust_selection keeps the anchor and makes the view follow the moving end.
+      const before = this.selection();
+      for (const direction of adjustSteps(motion, times, g)) {
+        run("terminal.adjust_selection", { terminal: this.terminal, direction });
       }
+      await this.readCursor(before);
+      if (!selecting) {
+        this.select(this.cursor, "cell");
+      }
+      return;
+    }
+    // One cell straight to the target: no wider selection shows for a frame.
+    const from = this.cursor;
+    const to = target(from, motion, times, g);
+    this.cursor = to;
+    this.select(to, "cell");
+    let delta = 0;
+    if (motion.startsWith("half_") || motion.startsWith("page_")) {
+      delta = to.row - from.row;
+    }
+    await this.follow(to.row, delta);
+  }
+
+  async apply([action, ...args]) {
+    const terminal = this.terminal;
+    if (action === "start") {
+      const before = this.selection();
+      this.select("cursor", "cell");
+      await this.readCursor(before);
+    } else if (action === "move") {
+      await this.move(...args);
+    } else if (action === "select") {
+      this.select(this.cursor ?? "cursor", args[0]);
+    } else if (action === "collapse") {
+      await this.readCursor(this.selection());
+      this.select(this.cursor ?? "cursor", "cell");
     } else if (action === "copy") {
       run("terminal.copy", {});
     } else if (action === "clear") {
       run("terminal.clear_selection", { terminal });
+      if (this.scrolled) {
+        run("terminal.scroll", { terminal, to: "bottom" });
+      }
     } else if (action === "close") {
       this.closed = true;
       this.queue = [];
@@ -170,7 +287,7 @@ export default class CopyMode extends View {
     }
   }
 
-  // Runs actions one at a time, in key order, each after the last one shows.
+  // Runs steps one at a time, in key order.
   enqueue(actions) {
     this.queue.push(...actions);
     if (this.draining) {
@@ -204,7 +321,7 @@ export default class CopyMode extends View {
     this.state = state;
     if (actions.some(([action]) => action === "close")) {
       // Quit and copy go first: drop motions that are still waiting.
-      this.queue = this.queue.filter(([action]) => action !== "adjust" && action !== "collapse");
+      this.queue = this.queue.filter(([action]) => action !== "move");
     }
     this.enqueue(actions);
     cx.notify();
@@ -216,6 +333,9 @@ export default class CopyMode extends View {
       this.closed = true;
       this.queue = [];
       run("terminal.clear_selection", { terminal: this.terminal });
+      if (this.scrolled) {
+        run("terminal.scroll", { terminal: this.terminal, to: "bottom" });
+      }
     }
   }
 
