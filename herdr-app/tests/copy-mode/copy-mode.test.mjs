@@ -298,7 +298,7 @@ it('shows the mode badge and the keys like the herdr TUI bar', async () => {
   const text = () => textIn(mode.render());
   assert.match(text(), /^COPY h\/j\/k\/l w\/b\/e \{ \} move \/ \? search n\/N repeat v\/space select y\/enter copy q\/esc exit$/);
   await send('v');
-  assert.match(text(), /^VISUAL /);
+  assert.match(text(), /^VISUAL h\/j\/k\/l w\/b\/e \{ \} move \/ \? search n\/N repeat v\/space selecting y\/enter copy esc clear q exit$/);
   await send('v', 'shift-v');
   assert.match(text(), /^V-LINE /);
   await send('1', '2');
@@ -334,15 +334,26 @@ it('copies the cursor line on Enter in move state', async () => {
   ]);
 });
 
-for (const key of ['q', 'escape', 'ctrl-c', 'ctrl-s']) {
+for (const [key, start] of [['q', 'v'], ['escape', 'k'], ['ctrl-c', 'v'], ['ctrl-s', 'v']]) {
   it(`clears the selection and closes without copying on ${key}`, async () => {
     await open();
-    await send('v', 'k');
+    await send(start, 'k');
     calls = [];
     await send(key);
     assert.deepEqual(calls, [['terminal.clear_selection', {terminal: 't1'}], ['close', 'test-overlay']]);
   });
 }
+
+it('clears a selection on Esc and stays open, as in the TUI', async () => {
+  await open();
+  await send('v', 'k', 'k');
+  await send('escape');
+  assert.deepEqual(selection, sel(88, 4));
+  assert.ok(!names().includes('close'));
+  assert.match(textIn(mode.render()), /^COPY .* q\/esc exit$/);
+  await send('escape');
+  assert.ok(names().includes('close'));
+});
 
 it('returns the view to the bottom on quit after it scrolled', async () => {
   await open();

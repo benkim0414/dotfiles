@@ -41,8 +41,9 @@ Only files the person owns:
   and backward (upper case in the query matches case), and `n`/`N` repeat.
   `v` or `space` starts a selection and `V` a line selection. `y` or
   `Enter` copies and closes. In move state they copy the cursor line. `q`,
-  `Esc` or `Ctrl+c` close without copying. Closing returns a scrolled view
-  to the bottom.
+  `Esc` or `Ctrl+c` close without copying. In a selection, as in the TUI,
+  `Esc` clears it and the panel shows `selecting`, `esc clear` and
+  `q exit`. Closing returns a scrolled view to the bottom.
   In move state the mod selects the target cell directly, from the size in
   `terminals()` and `panes()[].scroll`, and scrolls the view itself:
   `terminal.select` does not scroll and fails outside the history. A wider

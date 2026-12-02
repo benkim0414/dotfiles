@@ -41,6 +41,16 @@ const HINTS = [
   [["y/enter"], "copy"],
   [["q/esc"], "exit"],
 ];
+// While a selection is open, Esc clears it and only q exits, as in the TUI.
+const SELECTING_HINTS = [
+  [["h/j/k/l", "w/b/e", "{ }"], "move"],
+  [["/", "?"], "search"],
+  [["n/N"], "repeat"],
+  [["v/space"], "selecting"],
+  [["y/enter"], "copy"],
+  [["esc"], "clear"],
+  [["q"], "exit"],
+];
 const BADGES = { move: "COPY", cell: "VISUAL", line: "V-LINE" };
 
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
@@ -49,6 +59,11 @@ const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 // state: { mode: "move" | "cell" | "line", count: string, pendingG: boolean }
 export function copyKey(state, key) {
   const next = { ...state, pendingG: false };
+  if (key === "escape" && state.mode !== "move") {
+    next.count = "";
+    next.mode = "move";
+    return { state: next, actions: [["collapse"]] };
+  }
   if (QUIT.has(key)) {
     return { state: next, actions: [["clear"], ["close"]] };
   }
@@ -762,7 +777,8 @@ export default class CopyMode extends View {
     } else if (this.message) {
       body = [label(this.message).text_color(t.muted)];
     } else {
-      body = HINTS.map(([keys, text]) => h_flex().flex_none().items_center().gap(6)
+      const hints = this.state.mode === "move" ? HINTS : SELECTING_HINTS;
+      body = hints.map(([keys, text]) => h_flex().flex_none().items_center().gap(6)
         .child(h_flex().flex_none().items_center().gap(3).children(keys.map(keycap)))
         .child(label(text)));
     }

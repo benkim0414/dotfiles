@@ -81,7 +81,7 @@ const CHEATSHEETS = {
 
 // Copy mode's panel: Herdr's popup at the bottom center, above the status bar.
 // Popups have no bottom anchor, so the point comes from the window's size.
-const COPY_PANEL = { width: 700, height: 48, bottom: 40 };
+const COPY_PANEL = { width: 780, height: 48, bottom: 40 };
 
 function copyModeOverlay(size) {
   const { width, height, bottom } = COPY_PANEL;

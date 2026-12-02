@@ -132,7 +132,7 @@ it('opens copy mode on prefix [ at the bottom center of the window', () => {
     for (const chord of ['[', 'bracketleft']) {
       press('[', chord);
       assert.deepEqual(calls, [['close', 'test-overlay'], ['openOverlay', {
-        mod: 'copy-mode', kind: 'popup', width: 700, height: 48, at: {x: 650, y: 912},
+        mod: 'copy-mode', kind: 'popup', width: 780, height: 48, at: {x: 610, y: 912},
       }]]);
     }
   } finally {
