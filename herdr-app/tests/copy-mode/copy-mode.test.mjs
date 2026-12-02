@@ -90,11 +90,20 @@ const hc = async args => {
   const text = args.includes('--lines') ? all.join('\n') : all.slice(-len).join('\n');
   return {code: 0, stdout: JSON.stringify({text}), stderr: ''};
 };
-const [CopyMode, copyKey, target, buildText, wordMotion, paragraphMotion, wrapRows, jumpSteps] = new Function(
+let inputValue = '';
+let inputHandlers = {};
+const InputState = {new: () => ({
+  value: () => inputValue,
+  set_value: v => { inputValue = v; },
+  focus() {},
+  on: (event, fn) => { inputHandlers[event] = fn; return true; },
+})};
+const Input = {new: () => div()};
+const [CopyMode, copyKey, target, buildText, wordMotion, paragraphMotion, findMatch, wrapRows, jumpSteps] = new Function(
   'View', 'div', 'h_flex', 'run', 'props', 'focused', 'closeOverlay', 'theme', 'terminals', 'panes', 'settings',
-  'hc',
-  `${source}\nreturn [CopyMode, copyKey, target, buildText, wordMotion, paragraphMotion, wrapRows, jumpSteps];`,
-)(class {}, div, div, run, props, focused, closeOverlay, theme, terminals, panes, settings, hc);
+  'hc', 'InputState', 'Input',
+  `${source}\nreturn [CopyMode, copyKey, target, buildText, wordMotion, paragraphMotion, findMatch, wrapRows, jumpSteps];`,
+)(class {}, div, div, run, props, focused, closeOverlay, theme, terminals, panes, settings, hc, InputState, Input);
 const ctx = {focus_handle: () => ({focus() {}}), stop_propagation() {}, notify() {}, sleep: frame};
 let mode;
 
@@ -105,6 +114,8 @@ beforeEach(() => {
   reportsSize = true;
   cursorAt = {row: 90, col: 4};
   lines = null;
+  inputValue = '';
+  inputHandlers = {};
 });
 
 async function open(id = 't1') {
@@ -386,6 +397,64 @@ it('maps keys to steps and motions to cells without side effects', () => {
 
 // A text of 100 lines: `text(rows)` puts the given lines at those rows.
 const textWith = rows => Array.from({length: 100}, (_, i) => rows[i] ?? `line ${i}`);
+const searchFor = async (key, query) => {
+  await send(key);
+  inputValue = query;
+  inputHandlers.submit();
+  await mode.idle;
+  await frame();
+};
+
+it('searches forward with / and backward with ?, and repeats with n and N', async () => {
+  lines = textWith({50: 'abc needle', 95: 'xx needle'});
+  await open();
+  await send('/');
+  assert.equal(mode.prompt, 'forward');
+  assert.match(textIn(mode.render()), /^COPY \/ /);
+  inputValue = 'Needle';
+  inputHandlers.submit();
+  await mode.idle;
+  await frame();
+  assert.match(textIn(mode.render()), /Pattern not found: Needle/);
+  await searchFor('/', 'needle');
+  assert.deepEqual(selection, sel(95, 3));
+  await send('n');
+  assert.deepEqual(selection, sel(50, 4));
+  await send('shift-n');
+  assert.deepEqual(selection, sel(95, 3));
+  await searchFor('shift-/', 'needle');
+  assert.deepEqual(selection, sel(50, 4));
+  assert.equal(offset, 50);
+  assert.equal(widest, 1);
+});
+
+it('reads the Enter that ends a search as search, not copy', async () => {
+  lines = textWith({95: 'needle'});
+  await open();
+  await searchFor('/', 'needle');
+  await send('enter');
+  assert.ok(!names().includes('terminal.copy'));
+  assert.deepEqual(selection, sel(95, 0));
+});
+
+it('cancels the search field with Esc and stays in copy mode', async () => {
+  await open();
+  await send('/');
+  await send('escape');
+  assert.equal(mode.prompt, null);
+  assert.ok(!names().includes('close'));
+  await send('k');
+  assert.deepEqual(selection, sel(89, 4));
+});
+
+it('keeps the anchor when a search moves the end in select state', async () => {
+  lines = textWith({70: 'needle'});
+  await open();
+  await send('v');
+  await searchFor('shift-/', 'needle');
+  assert.deepEqual(selection, sel(90, 4, 70, 0));
+});
+
 it('moves by words and paragraphs with w, b, e, { and }', async () => {
   lines = textWith({90: 'one two.three', 91: '', 92: 'four'});
   cursorAt = {row: 90, col: 0};
@@ -415,6 +484,8 @@ it('wraps long lines and wide characters into rows and aligns them to the bottom
   const text = buildText('old\nabcdef\nscr', 'scr', {cols: 4, total: 10, len: 1});
   assert.deepEqual([6, 7, 8, 9].map(r => text.cells(r).join('')), ['old', 'abcd', 'ef', 'scr']);
   assert.deepEqual(text.cells(0), []);
+  assert.deepEqual(findMatch(text, {row: 9, col: 0}, 'cdef', 1), null);
+  assert.deepEqual(findMatch(text, {row: 9, col: 0}, 'ef', -1), {row: 8, col: 0});
   assert.deepEqual(wordMotion(text, {row: 7, col: 0}, 'word_next'), {row: 9, col: 0});
   assert.deepEqual(paragraphMotion(text, {row: 9, col: 0}, 'para_up'), {row: 5, col: 0});
   assert.deepEqual(jumpSteps({row: 5, col: 3}, {row: 1, col: 2}, 3), ['page_up', 'up', 'line_start', 'right', 'right']);

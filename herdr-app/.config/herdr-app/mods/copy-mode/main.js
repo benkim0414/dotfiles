@@ -1,7 +1,7 @@
 // A vi-style copy mode for the focused terminal (tmux and herdr TUI muscle memory).
 // The selection is the cursor: one cell in move state, anchor..end in select state.
 import { View, div } from "gpui-kit";
-import { h_flex } from "gpui-base";
+import { h_flex, InputState, Input } from "gpui-base";
 import { run, props, focused, closeOverlay, theme, terminals, panes, settings, hc } from "herdr";
 
 const MOTIONS = {
@@ -21,6 +21,7 @@ const MOTIONS = {
 };
 // Motions that need the terminal's text (read with `hc read`).
 const TEXT = new Set(["word_next", "word_back", "word_end", "para_up", "para_down"]);
+const SEARCH = { "/": "forward", slash: "forward", "?": "backward", "shift-?": "backward", "shift-/": "backward" };
 // Motions that a count does not repeat.
 const ABSOLUTE = new Set(["top", "bottom", "line_start", "line_end"]);
 const QUIT = new Set(["q", "escape", "ctrl-c", "ctrl-s"]);
@@ -74,6 +75,14 @@ export function copyKey(state, key) {
     }
     next.mode = mode;
     return { state: next, actions: [["select", mode]] };
+  }
+  if (SEARCH[key]) {
+    return { state: next, actions: [["prompt", SEARCH[key]]] };
+  }
+  if (key === "n" || key === "shift-n") {
+    const times = Number(state.count) || 1;
+    const dir = key === "n" ? "same" : "reverse";
+    return { state: next, actions: [["find", dir, times, state.mode !== "move"]] };
   }
   let motion;
   if (key === "g") {
@@ -313,6 +322,50 @@ export function paragraphMotion(text, at, motion) {
   return { row: clamp(r, 0, last), col: 0 };
 }
 
+// Row r as a string, with the cell column of each UTF-16 index.
+function rowText(text, r) {
+  let s = "";
+  const cols = [];
+  text.cells(r).forEach((ch, col) => {
+    for (let i = 0; i < ch.length; i++) {
+      cols.push(col);
+    }
+    s += ch;
+  });
+  return { s, cols };
+}
+
+// The next match of query from `at` (not at `at` itself), wrapping around.
+// Upper case in the query makes the search match case.
+export function findMatch(text, at, query, dir) {
+  if (!query) {
+    return null;
+  }
+  const exact = query !== query.toLowerCase();
+  const norm = (s) => exact ? s : s.toLowerCase();
+  const q = norm(query);
+  const n = text.total;
+  for (let i = 0; i <= n; i++) {
+    const r = ((at.row + dir * i) % n + n) % n;
+    const { s, cols } = rowText(text, r);
+    const line = norm(s);
+    const hits = [];
+    for (let idx = line.indexOf(q); idx >= 0; idx = line.indexOf(q, idx + 1)) {
+      hits.push(cols[idx]);
+    }
+    let ok = hits;
+    if (i === 0) {
+      ok = hits.filter(col => dir > 0 ? col > at.col : col < at.col);
+    } else if (i === n) {
+      ok = hits.filter(col => dir > 0 ? col <= at.col : col >= at.col);
+    }
+    if (ok.length) {
+      return { row: r, col: dir > 0 ? ok[0] : ok[ok.length - 1] };
+    }
+  }
+  return null;
+}
+
 // adjust_selection directions that take the moving end from `from` to `to`.
 export function jumpSteps(from, to, len) {
   const steps = [];
@@ -357,6 +410,12 @@ export default class CopyMode extends View {
     this.terminal = focused()?.terminal ?? null;
     this.cursor = null;
     this.text = null;
+    this.prompt = null;
+    this.search = null;
+    this.message = "";
+    this.swallowEnter = false;
+    this.input = InputState.new({ placeholder: "search" });
+    this.input.on("submit", () => this.submit(true));
     this.handle = cx.focus_handle();
     this.handle.focus();
     if (!this.terminal) {
@@ -508,6 +567,49 @@ export default class CopyMode extends View {
     await this.jump(to, selecting, g);
   }
 
+  async find(which, times, selecting) {
+    const g = this.geometry();
+    if (!this.search || !g || !this.cursor) {
+      return;
+    }
+    const text = await this.loadText(g);
+    let dir = this.search.dir === "forward" ? 1 : -1;
+    if (which === "reverse") {
+      dir = -dir;
+    }
+    let to = this.cursor;
+    for (let i = 0; i < times; i++) {
+      const next = findMatch(text, to, this.search.query, dir);
+      if (!next) {
+        this.message = "Pattern not found: " + this.search.query;
+        return;
+      }
+      to = next;
+    }
+    await this.jump(to, selecting, g);
+  }
+
+  // Enter in the search field: search, then give the keys back to copy mode.
+  submit(fromInput) {
+    if (!this.prompt) {
+      return;
+    }
+    const query = this.input.value();
+    const dir = this.prompt;
+    this.prompt = null;
+    this.handle.focus();
+    if (fromInput) {
+      // The same Enter can reach the panel next: do not read it as copy.
+      this.swallowEnter = true;
+      this.cx.timer?.after(100, () => { this.swallowEnter = false; });
+    }
+    if (query) {
+      this.search = { query, dir };
+      this.enqueue([["find", "same", 1, this.state.mode !== "move"]]);
+    }
+    this.cx.notify();
+  }
+
   async move(motion, times, selecting) {
     if (TEXT.has(motion)) {
       await this.textMove(motion, times, selecting);
@@ -551,6 +653,12 @@ export default class CopyMode extends View {
     } else if (action === "collapse") {
       await this.readCursor(this.selection());
       this.select(this.cursor ?? "cursor", "cell");
+    } else if (action === "find") {
+      await this.find(...args);
+    } else if (action === "prompt") {
+      this.prompt = args[0];
+      this.input.set_value("");
+      this.input.focus();
     } else if (action === "copy") {
       run("terminal.copy", {});
     } else if (action === "clear") {
@@ -596,11 +704,26 @@ export default class CopyMode extends View {
     if (e.key === "escape") {
       key = "escape";
     }
+    if (this.prompt) {
+      if (key === "escape") {
+        this.prompt = null;
+        this.handle.focus();
+        cx.notify();
+      } else if (key === "enter") {
+        this.submit(false);
+      }
+      return;
+    }
+    if (key === "enter" && this.swallowEnter) {
+      this.swallowEnter = false;
+      return;
+    }
+    this.message = "";
     const { state, actions } = copyKey(this.state, key);
     this.state = state;
     if (actions.some(([action]) => action === "close")) {
       // Quit and copy go first: drop motions that are still waiting.
-      this.queue = this.queue.filter(([action]) => action !== "move");
+      this.queue = this.queue.filter(([action]) => action !== "move" && action !== "find");
     }
     this.enqueue(actions);
     cx.notify();
@@ -631,8 +754,20 @@ export default class CopyMode extends View {
     const code = (keys) => mono(div().flex_none().px(6).rounded(4).border_1().border_color(t.border)
       .bg(t.raised).text_color(t.accent).child(keys));
     const label = (text) => mono(div().flex_none().text_color(t.muted).child(text));
-    const body = HINTS.map(([keys, text]) => h_flex().flex_none().items_center().gap(6)
-      .children(keys.map(code)).child(label(text)));
+    let body;
+    if (this.prompt) {
+      body = [
+        code(this.prompt === "forward" ? "/" : "?"),
+        mono(Input.new(this.input).w(320).h(24).px(6).rounded(4).border_1().border_color(t.accent)
+          .bg(t.background).text_color(t.foreground)),
+        code("enter"), label("search"), code("esc"), label("cancel"),
+      ];
+    } else if (this.message) {
+      body = [label(this.message)];
+    } else {
+      body = HINTS.map(([keys, text]) => h_flex().flex_none().items_center().gap(6)
+        .children(keys.map(code)).child(label(text)));
+    }
     // A strip at the window's bottom edge, with the panel in its middle.
     return h_flex()
       .id("copy-mode")
