@@ -59,8 +59,11 @@ export function copyKey(state, key) {
     return { state: next, actions: [] };
   }
   next.count = "";
-  if (key === "v" || key === "shift-v") {
-    const mode = key === "v" ? "cell" : "line";
+  if (key === "v" || key === "space" || key === "shift-v") {
+    let mode = "cell";
+    if (key === "shift-v") {
+      mode = "line";
+    }
     if (state.mode === mode) {
       next.mode = "move";
       return { state: next, actions: [["collapse"]] };

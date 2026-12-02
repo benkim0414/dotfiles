@@ -254,6 +254,14 @@ it('moves half a page in select state', async () => {
   assert.deepEqual(selection, sel(90, 4, 80, 4));
 });
 
+it('starts and ends a selection with space like v', async () => {
+  await open();
+  await send('space', 'k');
+  assert.deepEqual(selection, sel(90, 4, 89, 4));
+  await send('space');
+  assert.deepEqual(selection, sel(89, 4));
+});
+
 it('selects whole lines after V', async () => {
   await open();
   await send('shift-v');

@@ -36,8 +36,8 @@ Only files the person owns:
   prefix opens it with `[`. It moves Herdr's text selection: a one-cell
   selection is the cursor. `h/j/k/l`, `0`/`^`/`$` and `gg`/`G` move it.
   `Ctrl+u`/`Ctrl+d` move it and the view half a page, and `Ctrl+b`/`Ctrl+f`
-  a full page. A count repeats a motion (`5k`). `v` starts
-  a selection and `V` a line selection. `y` or `Enter` copies and closes. In
+  a full page. A count repeats a motion (`5k`). `v` or `space`
+  starts a selection and `V` a line selection. `y` or `Enter` copies and closes. In
   move state they copy the cursor line. `q`, `Esc` or `Ctrl+c` close without
   copying. Closing returns a scrolled view to the bottom. Herdr has no word
   motions, so `w`/`b`/`e` do nothing.
