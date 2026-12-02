@@ -2,7 +2,7 @@
 // The selection is the cursor: one cell in move state, anchor..end in select state.
 import { View, div } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { run, props, focused, closeOverlay, theme, terminals, panes } from "herdr";
+import { run, props, focused, closeOverlay, theme, terminals, panes, settings } from "herdr";
 
 const MOTIONS = {
   h: "left", left: "left",
@@ -25,18 +25,17 @@ const MAX_COUNT = 999;
 const SETTLE_STEP_MS = 8;
 const SETTLE_LIMIT_MS = 150;
 
+// The bar sits on the window's bottom edge, like the herdr TUI's copy-mode bar.
+// mod.json asks for a point below the window: Herdr moves the popup back inside it.
 const HINTS = [
-  ["hjkl", "move"],
-  ["v", "select"],
+  ["h/j/k/l 0/$ gg/G", "move"],
+  ["^u/^d", "page"],
+  ["v/space", "select"],
   ["V", "line"],
-  ["y", "copy"],
-  ["q", "quit"],
+  ["y/enter", "copy"],
+  ["q/esc", "exit"],
 ];
-
-function keycap(key, t) {
-  return div().flex_none().px(5).rounded(4).border_1().border_color(t.border)
-    .bg(t.surface).text_size(11).font_semibold().text_color(t.accent).child(key);
-}
+const BADGES = { move: "COPY", cell: "VISUAL", line: "V-LINE" };
 
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 
@@ -344,31 +343,36 @@ export default class CopyMode extends View {
 
   render() {
     const t = theme();
-    let title = "COPY";
-    if (this.state.mode === "cell") {
-      title = "COPY · VISUAL";
-    } else if (this.state.mode === "line") {
-      title = "COPY · VISUAL LINE";
-    }
+    let badge = BADGES[this.state.mode];
     if (this.state.count) {
-      title += " · " + this.state.count;
+      badge += " " + this.state.count;
     }
+    // Text in the terminal font, like the TUI bar. Children do not inherit font_family.
+    const font = settings()?.font_family;
+    const text = (value) => {
+      const el = div().child(value);
+      if (font) {
+        return el.font_family(font);
+      }
+      return el;
+    };
     return h_flex()
       .id("copy-mode")
       .track_focus(this.handle)
       .on_key_down((e, cx) => this.key(e, cx))
       .w_full()
-      .h_full()
-      .px(14)
+      .h(32)
       .items_center()
-      .justify_between()
-      .gap(12)
-      .rounded(8)
-      .bg(t.popover)
-      .text_size(12)
-      .text_color(t.foreground)
-      .child(div().font_semibold().text_color(t.accent).child(title))
-      .child(h_flex().items_center().gap(10).children(HINTS.map(([key, label]) =>
-        h_flex().items_center().gap(4).child(keycap(key, t)).child(div().text_color(t.muted).child(label)))));
+      .gap(20)
+      .bg(t.chrome)
+      .border_t(1)
+      .border_color(t.border)
+      .text_size(14)
+      .text_color(t.muted)
+      .child(h_flex().h_full().flex_none().items_center().px(12)
+        .bg(t.accent).text_color(t.accent_foreground).font_weight(700).child(text(badge)))
+      .children(HINTS.map(([keys, label]) => h_flex().flex_none().items_center().gap(8)
+        .child(text(keys).font_weight(700).text_color(t.accent))
+        .child(text(label))));
   }
 }

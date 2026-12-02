@@ -46,6 +46,11 @@ Only files the person owns:
   `terminal.select` does not scroll and fails outside the history. A wider
   `adjust_selection` step would flash a line or a page. `focused().selection`
   shows a command's result a frame late, so the mod waits before it reads it.
+  Its bar sits on the window's bottom edge, like the herdr TUI bar. Popups
+  have no bottom anchor, so `mod.json` asks for a point below the window
+  (`"at": {"x": 0, "y": 100000}`) and Herdr moves the popup back inside it.
+  The bar uses `settings().font_family`, the terminal font: children do not
+  inherit `font_family`, so each text element sets it.
   After you add a mod folder, run `bash herdr-app/install.sh` again
   (`--no-folding` links files, not folders).
 - `layouts/vim-nav.json`: a clone of the shipped `main` layout with a hidden

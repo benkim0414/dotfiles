@@ -4,18 +4,28 @@ import { it, beforeEach } from 'node:test';
 
 const app = new URL('../../.config/herdr-app/', import.meta.url);
 let keyDown;
+// Any style method returns the element. child/children collect text for the render tests.
 const div = () => {
-  const el = {};
-  for (const name of [
-    'flex_none', 'px', 'rounded', 'border_1', 'border_color', 'bg', 'text_size', 'font_semibold',
-    'text_color', 'child', 'children', 'id', 'track_focus', 'w_full', 'h_full', 'items_center',
-    'justify_between', 'gap',
-  ]) {
-    el[name] = () => el;
-  }
-  el.on_key_down = fn => { keyDown = fn; return el; };
+  const el = new Proxy({content: []}, {
+    get(target, name) {
+      if (name in target) {
+        return target[name];
+      }
+      if (name === 'child') {
+        return c => { target.content.push(c); return el; };
+      }
+      if (name === 'children') {
+        return cs => { target.content.push(...cs); return el; };
+      }
+      if (name === 'on_key_down') {
+        return fn => { keyDown = fn; return el; };
+      }
+      return () => el;
+    },
+  });
   return el;
 };
+const textIn = e => typeof e === 'string' ? e : e.content.map(textIn).join(' ');
 
 // A fake terminal: 100 rows of history and screen, 80 columns, a 20-row view at the bottom.
 // Herdr applies a command at once (real*) but mods see it a frame later.
@@ -70,12 +80,13 @@ const panes = () => [{terminal: 't1', scroll: alternate ? null : {total, offset,
 const props = () => ({overlay: 'test-overlay'});
 const closeOverlay = id => calls.push(['close', id]);
 const theme = () => ({});
+const settings = () => ({font_family: 'Test Mono'});
 const source = readFileSync(new URL('mods/copy-mode/main.js', app), 'utf8')
   .replace(/^import .*;$/gm, '').replace('export default ', '').replace(/^export function/gm, 'function');
 const [CopyMode, copyKey, target] = new Function(
-  'View', 'div', 'h_flex', 'run', 'props', 'focused', 'closeOverlay', 'theme', 'terminals', 'panes',
+  'View', 'div', 'h_flex', 'run', 'props', 'focused', 'closeOverlay', 'theme', 'terminals', 'panes', 'settings',
   `${source}\nreturn [CopyMode, copyKey, target];`,
-)(class {}, div, div, run, props, focused, closeOverlay, theme, terminals, panes);
+)(class {}, div, div, run, props, focused, closeOverlay, theme, terminals, panes, settings);
 const ctx = {focus_handle: () => ({focus() {}}), stop_propagation() {}, notify() {}, sleep: frame};
 let mode;
 
@@ -260,6 +271,18 @@ it('starts and ends a selection with space like v', async () => {
   assert.deepEqual(selection, sel(90, 4, 89, 4));
   await send('space');
   assert.deepEqual(selection, sel(89, 4));
+});
+
+it('shows the mode badge and the keys like the herdr TUI bar', async () => {
+  await open();
+  const text = () => textIn(mode.render());
+  assert.match(text(), /^COPY h\/j\/k\/l 0\/\$ gg\/G move \^u\/\^d page v\/space select V line y\/enter copy q\/esc exit$/);
+  await send('v');
+  assert.match(text(), /^VISUAL /);
+  await send('v', 'shift-v');
+  assert.match(text(), /^V-LINE /);
+  await send('1', '2');
+  assert.match(text(), /^V-LINE 12 /);
 });
 
 it('selects whole lines after V', async () => {
