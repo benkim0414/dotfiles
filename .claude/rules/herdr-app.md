@@ -52,11 +52,13 @@ Only files the person owns:
   above the exact screen text. `hc read` can keep less history than Herdr,
   and a resize reflows old lines, so far back in the history (or in
   full-screen TUIs) a target can be off by some rows.
-  Its bar sits on the window's bottom edge, like the herdr TUI bar. Popups
-  have no bottom anchor, so `mod.json` asks for a point below the window
-  (`"at": {"x": 0, "y": 100000}`) and Herdr moves the popup back inside it.
-  The bar uses `settings().font_family`, the terminal font: children do not
-  inherit `font_family`, so each text element sets it.
+  Its panel shows the herdr TUI hints, each key group as inline code, at the
+  bottom center of the window. Popups have no bottom anchor, so `mod.json`
+  asks for a full-width, frameless strip at a point below the window
+  (`"at": {"x": 0, "y": 100000}`). Herdr moves the popup back inside it, and
+  the mod draws the panel in the strip. It uses `settings().font_family`, the
+  terminal font: children do not inherit `font_family`, so each text element
+  sets it.
   After you add a mod folder, run `bash herdr-app/install.sh` again
   (`--no-folding` links files, not folders).
 - `layouts/vim-nav.json`: a clone of the shipped `main` layout with a hidden

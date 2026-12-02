@@ -1,1 +1,1 @@
-{ "place": "none", "title": "Copy mode", "overlay": { "kind": "popup", "frame": "none", "at": { "x": 0, "y": 100000 }, "width": 1, "height": 32 } }
+{ "place": "none", "title": "Copy mode", "overlay": { "kind": "popup", "frame": "none", "at": { "x": 0, "y": 100000 }, "width": 1, "height": 60 } }

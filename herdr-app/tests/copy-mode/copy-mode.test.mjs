@@ -285,7 +285,7 @@ it('starts and ends a selection with space like v', async () => {
 it('shows the mode badge and the keys like the herdr TUI bar', async () => {
   await open();
   const text = () => textIn(mode.render());
-  assert.match(text(), /^COPY h\/j\/k\/l 0\/\$ gg\/G move \^u\/\^d page v\/space select V line y\/enter copy q\/esc exit$/);
+  assert.match(text(), /^COPY h\/j\/k\/l w\/b\/e \{ \} move \/ \? search n\/N repeat v\/space select y\/enter copy q\/esc exit$/);
   await send('v');
   assert.match(text(), /^VISUAL /);
   await send('v', 'shift-v');

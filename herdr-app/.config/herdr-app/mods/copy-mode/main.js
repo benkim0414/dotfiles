@@ -30,15 +30,15 @@ const MAX_COUNT = 999;
 const SETTLE_STEP_MS = 8;
 const SETTLE_LIMIT_MS = 150;
 
-// The bar sits on the window's bottom edge, like the herdr TUI's copy-mode bar.
+// The same hints as the herdr TUI's copy-mode bar. Each key group shows as inline code.
 // mod.json asks for a point below the window: Herdr moves the popup back inside it.
 const HINTS = [
-  ["h/j/k/l 0/$ gg/G", "move"],
-  ["^u/^d", "page"],
-  ["v/space", "select"],
-  ["V", "line"],
-  ["y/enter", "copy"],
-  ["q/esc", "exit"],
+  [["h/j/k/l", "w/b/e", "{ }"], "move"],
+  [["/ ?"], "search"],
+  [["n/N"], "repeat"],
+  [["v/space"], "select"],
+  [["y/enter"], "copy"],
+  [["q/esc"], "exit"],
 ];
 const BADGES = { move: "COPY", cell: "VISUAL", line: "V-LINE" };
 
@@ -626,30 +626,35 @@ export default class CopyMode extends View {
     }
     // Text in the terminal font, like the TUI bar. Children do not inherit font_family.
     const font = settings()?.font_family;
-    const text = (value) => {
-      const el = div().child(value);
-      if (font) {
-        return el.font_family(font);
-      }
-      return el;
-    };
+    const mono = (el) => font ? el.font_family(font) : el;
+    // A key group as inline code.
+    const code = (keys) => mono(div().flex_none().px(6).rounded(4).border_1().border_color(t.border)
+      .bg(t.raised).text_color(t.accent).child(keys));
+    const label = (text) => mono(div().flex_none().text_color(t.muted).child(text));
+    const body = HINTS.map(([keys, text]) => h_flex().flex_none().items_center().gap(6)
+      .children(keys.map(code)).child(label(text)));
+    // A strip at the window's bottom edge, with the panel in its middle.
     return h_flex()
       .id("copy-mode")
       .track_focus(this.handle)
       .on_key_down((e, cx) => this.key(e, cx))
       .w_full()
-      .h(32)
-      .items_center()
-      .gap(20)
-      .bg(t.chrome)
-      .border_t(1)
-      .border_color(t.border)
-      .text_size(14)
-      .text_color(t.muted)
-      .child(h_flex().h_full().flex_none().items_center().px(12)
-        .bg(t.accent).text_color(t.accent_foreground).font_weight(700).child(text(badge)))
-      .children(HINTS.map(([keys, label]) => h_flex().flex_none().items_center().gap(8)
-        .child(text(keys).font_weight(700).text_color(t.accent))
-        .child(text(label))));
+      .h_full()
+      .justify_center()
+      .items_end()
+      .pb(10)
+      .child(h_flex()
+        .flex_none()
+        .h(40)
+        .px(14)
+        .items_center()
+        .gap(14)
+        .rounded(8)
+        .border_1()
+        .border_color(t.border)
+        .bg(t.popover)
+        .text_size(12)
+        .child(mono(div().flex_none().font_weight(700).text_color(t.accent).child(badge)))
+        .children(body));
   }
 }
