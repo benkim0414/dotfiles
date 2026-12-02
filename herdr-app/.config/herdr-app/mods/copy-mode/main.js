@@ -18,6 +18,9 @@ const MOTIONS = {
 const QUIT = new Set(["q", "escape", "ctrl-c", "ctrl-s"]);
 const YANK = new Set(["y", "enter"]);
 const MAX_COUNT = 999;
+// focused().selection updates a frame or more after a command, not when run() returns.
+const SETTLE_STEP_MS = 8;
+const SETTLE_LIMIT_MS = 150;
 
 const HINTS = [
   ["hjkl", "move"],
@@ -89,9 +92,13 @@ export function copyKey(state, key) {
 
 export default class CopyMode extends View {
   init(_props, cx) {
+    this.cx = cx;
     this.state = { mode: "move", count: "", pendingG: false };
     this.closed = false;
+    this.queue = [];
+    this.idle = Promise.resolve();
     this.terminal = focused()?.terminal ?? null;
+    this.cursor = "cursor";
     this.handle = cx.focus_handle();
     this.handle.focus();
     if (!this.terminal) {
@@ -99,8 +106,7 @@ export default class CopyMode extends View {
       this.closeSelf();
       return;
     }
-    this.cursor = "cursor";
-    this.select("cell");
+    this.enqueue([["select", "cell"]]);
   }
 
   closeSelf() {
@@ -110,39 +116,79 @@ export default class CopyMode extends View {
     }
   }
 
-  // The selection's moving end, read fresh. Falls back to the last known cell.
-  end() {
+  selection() {
     const current = focused();
-    if (current?.terminal === this.terminal && current.selection) {
-      this.cursor = current.selection.end;
+    if (current?.terminal !== this.terminal) {
+      return null;
     }
-    return this.cursor;
+    return current.selection ?? null;
   }
 
-  select(mode) {
-    run("terminal.select", { terminal: this.terminal, at: this.cursor, mode });
-    this.end();
+  // Waits until the selection differs from `before`, then takes its end as the cursor.
+  // A motion at an edge changes nothing, so stop waiting after a limit.
+  async settle(before) {
+    const old = JSON.stringify(before);
+    for (let waited = 0; waited < SETTLE_LIMIT_MS; waited += SETTLE_STEP_MS) {
+      await this.cx.sleep(SETTLE_STEP_MS);
+      if (JSON.stringify(this.selection()) !== old) {
+        break;
+      }
+    }
+    const now = this.selection();
+    if (now) {
+      this.cursor = now.end;
+    }
+    return now;
   }
 
-  apply([action, arg]) {
+  async command(name, args) {
+    const before = this.selection();
+    run(name, args);
+    return this.settle(before);
+  }
+
+  async apply([action, arg]) {
     const terminal = this.terminal;
     if (action === "adjust") {
-      run("terminal.adjust_selection", { terminal, direction: arg });
-      this.end();
-    } else if (action === "collapse") {
-      this.end();
-      this.select("cell");
+      await this.command("terminal.adjust_selection", { terminal, direction: arg });
     } else if (action === "select") {
-      this.end();
-      this.select(arg);
+      await this.command("terminal.select", { terminal, at: this.cursor, mode: arg });
+    } else if (action === "collapse") {
+      const now = this.selection();
+      const single = now && now.start.row === now.end.row && now.start.col === now.end.col;
+      if (!single) {
+        await this.command("terminal.select", { terminal, at: this.cursor, mode: "cell" });
+      }
     } else if (action === "copy") {
       run("terminal.copy", {});
     } else if (action === "clear") {
       run("terminal.clear_selection", { terminal });
     } else if (action === "close") {
       this.closed = true;
+      this.queue = [];
       this.closeSelf();
     }
+  }
+
+  // Runs actions one at a time, in key order, each after the last one shows.
+  enqueue(actions) {
+    this.queue.push(...actions);
+    if (this.draining) {
+      return;
+    }
+    this.draining = true;
+    this.idle = (async () => {
+      try {
+        while (this.queue.length) {
+          await this.apply(this.queue.shift());
+        }
+      } finally {
+        this.draining = false;
+        if (!this.closed) {
+          this.cx.notify();
+        }
+      }
+    })();
   }
 
   key(e, cx) {
@@ -156,9 +202,11 @@ export default class CopyMode extends View {
     }
     const { state, actions } = copyKey(this.state, key);
     this.state = state;
-    for (const action of actions) {
-      this.apply(action);
+    if (actions.some(([action]) => action === "close")) {
+      // Quit and copy go first: drop motions that are still waiting.
+      this.queue = this.queue.filter(([action]) => action !== "adjust" && action !== "collapse");
     }
+    this.enqueue(actions);
     cx.notify();
   }
 
@@ -166,6 +214,7 @@ export default class CopyMode extends View {
   async close() {
     if (!this.closed && this.terminal) {
       this.closed = true;
+      this.queue = [];
       run("terminal.clear_selection", { terminal: this.terminal });
     }
   }
