@@ -35,7 +35,7 @@ const SETTLE_LIMIT_MS = 150;
 // The prefix opens the popup at the bottom center; mod.json is the place for mod.open.
 const HINTS = [
   [["h/j/k/l", "w/b/e", "{ }"], "move"],
-  [["/ ?"], "search"],
+  [["/", "?"], "search"],
   [["n/N"], "repeat"],
   [["v/space"], "select"],
   [["y/enter"], "copy"],
