@@ -51,7 +51,6 @@ const SELECTING_HINTS = [
   [["esc"], "clear"],
   [["q"], "exit"],
 ];
-const BADGES = { move: "COPY", cell: "VISUAL", line: "V-LINE" };
 
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 
@@ -758,7 +757,8 @@ export default class CopyMode extends View {
 
   render() {
     const t = theme();
-    let title = BADGES[this.state.mode];
+    // Always COPY, as in the TUI: the hints show when a selection is open.
+    let title = "COPY";
     if (this.state.count) {
       title += " " + this.state.count;
     }

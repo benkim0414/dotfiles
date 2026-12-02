@@ -293,16 +293,16 @@ it('starts and ends a selection with space like v', async () => {
   assert.deepEqual(selection, sel(89, 4));
 });
 
-it('shows the mode badge and the keys like the herdr TUI bar', async () => {
+it('shows COPY and the keys like the herdr TUI bar', async () => {
   await open();
   const text = () => textIn(mode.render());
   assert.match(text(), /^COPY h\/j\/k\/l w\/b\/e \{ \} move \/ \? search n\/N repeat v\/space select y\/enter copy q\/esc exit$/);
   await send('v');
-  assert.match(text(), /^VISUAL h\/j\/k\/l w\/b\/e \{ \} move \/ \? search n\/N repeat v\/space selecting y\/enter copy esc clear q exit$/);
+  assert.match(text(), /^COPY h\/j\/k\/l w\/b\/e \{ \} move \/ \? search n\/N repeat v\/space selecting y\/enter copy esc clear q exit$/);
   await send('v', 'shift-v');
-  assert.match(text(), /^V-LINE /);
+  assert.match(text(), /^COPY .* selecting /);
   await send('1', '2');
-  assert.match(text(), /^V-LINE 12 /);
+  assert.match(text(), /^COPY 12 /);
 });
 
 it('selects whole lines after V', async () => {
