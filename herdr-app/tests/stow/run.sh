@@ -37,7 +37,7 @@ for system in Darwin Linux; do
   else
     bad "$system keymap"
   fi
-  if [[ -L "$app/layouts/vim-nav.json" && -L "$app/mods/prefix/main.js" && -L "$app/mods/vim-nav/main.js" && ! -L "$app/mods/prefix" && ! -L "$app/mods/prefix/gpui-kit.d.ts" && ! -L "$app/mods/prefix/jsconfig.json" && ! -e "$home/tests" && ! -e "$home/keymaps" && ! -e "$home/install.sh" ]] &&
+  if [[ -L "$app/layouts/vim-nav.json" && -L "$app/mods/prefix/main.js" && -L "$app/mods/vim-nav/main.js" && -L "$app/mods/copy-mode/main.js" && -L "$app/mods/copy-mode/mod.json" && ! -L "$app/mods/prefix" && ! -L "$app/mods/prefix/gpui-kit.d.ts" && ! -L "$app/mods/prefix/jsconfig.json" && ! -e "$home/tests" && ! -e "$home/keymaps" && ! -e "$home/install.sh" ]] &&
     cmp -s "$app/shared.json" <(printf 'device state\n'); then
     ok "$system shared layout and mods leave device state alone"
   else

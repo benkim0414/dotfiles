@@ -31,6 +31,15 @@ Only files the person owns:
   `/` opens the original picker.
   `b` collapses or expands the sidebar. The native direct shortcuts
   (`Cmd+B` on macOS and `Ctrl+Shift+B` on Linux) still hide or show it.
+- `mods/copy-mode/`: a vi-style copy mode for the focused terminal. The
+  prefix opens it with `[`. It moves Herdr's text selection: a one-cell
+  selection is the cursor. `h/j/k/l`, `0`/`^`/`$`, `gg`/`G` and
+  `Ctrl+u`/`Ctrl+d` move it, and a count repeats a motion (`5k`). `v` starts
+  a selection and `V` a line selection. `y` or `Enter` copies and closes. In
+  move state they copy the cursor line. `q`, `Esc` or `Ctrl+c` close without
+  copying. Herdr has no word motions, so `w`/`b`/`e` do nothing.
+  After you add a mod folder, run `bash herdr-app/install.sh` again
+  (`--no-folding` links files, not folders).
 - `layouts/vim-nav.json`: a clone of the shipped `main` layout with a hidden
   0px `vim-nav` block.
 
