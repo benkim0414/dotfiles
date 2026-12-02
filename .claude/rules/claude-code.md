@@ -64,9 +64,10 @@ new commit here.
   writes prose for a named audience.
 - `skills/show-me/`: `SKILL.md` and `agents/openai.yaml` from
   [humanlayer/skills](https://github.com/humanlayer/skills)
-  `plugins/show-me/skills/show-me/` at `bba9d13a` (MIT). Runs only on
-  `/show-me` (`disable-model-invocation: true`). A machine that ran
-  `npx skills add` has a `~/.claude/skills/show-me` symlink into
+  `plugins/show-me/skills/show-me/` at `bba9d13a` (MIT). One local change:
+  `SKILL.md` drops `disable-model-invocation: true`, so Claude can invoke
+  the skill as well as `/show-me`. Re-apply it after a re-copy. A machine
+  that ran `npx skills add` has a `~/.claude/skills/show-me` symlink into
   `~/.agents/skills/`: remove it before `stow -t ~ -R claude`.
 
 ## Output style
