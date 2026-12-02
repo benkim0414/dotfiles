@@ -2,7 +2,7 @@
 // The selection is the cursor: one cell in move state, anchor..end in select state.
 import { View, div } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { run, props, focused, closeOverlay, theme, terminals, panes, settings } from "herdr";
+import { run, props, focused, closeOverlay, theme, terminals, panes, settings, hc } from "herdr";
 
 const MOTIONS = {
   h: "left", left: "left",
@@ -15,7 +15,12 @@ const MOTIONS = {
   "ctrl-u": "half_up", "ctrl-d": "half_down",
   "ctrl-b": "page_up", pageup: "page_up",
   "ctrl-f": "page_down", pagedown: "page_down",
+  w: "word_next", b: "word_back", e: "word_end",
+  "{": "para_up", "shift-{": "para_up", "shift-[": "para_up",
+  "}": "para_down", "shift-}": "para_down", "shift-]": "para_down",
 };
+// Motions that need the terminal's text (read with `hc read`).
+const TEXT = new Set(["word_next", "word_back", "word_end", "para_up", "para_down"]);
 // Motions that a count does not repeat.
 const ABSOLUTE = new Set(["top", "bottom", "line_start", "line_end"]);
 const QUIT = new Set(["q", "escape", "ctrl-c", "ctrl-s"]);
@@ -118,6 +123,215 @@ export function target(at, motion, times, g) {
   return { row: clamp(row, 0, g.total - 1), col: clamp(col, 0, g.cols - 1) };
 }
 
+// Cells a character takes: 2 for East Asian wide characters and emoji, 0 for marks.
+export function cellWidth(ch) {
+  const c = ch.codePointAt(0);
+  if (/\p{M}/u.test(ch) || c === 0x200d || (c >= 0xfe00 && c <= 0xfe0f)) {
+    return 0;
+  }
+  const wide = (c >= 0x1100 && c <= 0x115f) || (c >= 0x2e80 && c <= 0xa4cf) || (c >= 0xac00 && c <= 0xd7a3)
+    || (c >= 0xf900 && c <= 0xfaff) || (c >= 0xfe30 && c <= 0xfe4f) || (c >= 0xff00 && c <= 0xff60)
+    || (c >= 0xffe0 && c <= 0xffe6) || (c >= 0x1f300 && c <= 0x1faff) || (c >= 0x20000 && c <= 0x3fffd);
+  return wide ? 2 : 1;
+}
+
+// Logical lines to screen rows of `cols` cells. A wide character's second cell is "".
+// wrapped: the line goes on in the next row.
+export function wrapRows(lines, cols) {
+  const rows = [];
+  for (const line of lines) {
+    let cells = [];
+    for (const ch of line) {
+      const w = cellWidth(ch);
+      if (w === 0) {
+        if (cells.length) {
+          cells[cells.length - 1] += ch;
+        }
+        continue;
+      }
+      if (cells.length + w > cols) {
+        rows.push({ cells, wrapped: true });
+        cells = [];
+      }
+      cells.push(ch);
+      if (w === 2) {
+        cells.push("");
+      }
+    }
+    rows.push({ cells, wrapped: false });
+  }
+  return rows;
+}
+
+const splitLines = (text) => text.replace(/\n$/, "").split("\n");
+
+// The rows of the screen and history, bottom row last. `hc read` history is logical lines and
+// can be shorter than Herdr's, so it is wrapped and aligned to the screen above it.
+// The screen text is exact: one line for each screen row.
+export function buildText(history, screen, g) {
+  let screenRows = [];
+  if (screen != null) {
+    screenRows = splitLines(screen).map(line => {
+      const row = wrapRows([line], g.cols)[0];
+      row.wrapped = row.cells.length >= g.cols;
+      return row;
+    });
+  }
+  let rows = screenRows;
+  if (history != null) {
+    const all = wrapRows(splitLines(history), g.cols);
+    rows = [...all.slice(0, Math.max(0, all.length - screenRows.length)), ...rows];
+  }
+  const base = g.total - rows.length;
+  const at = (r) => rows[r - base];
+  return {
+    total: g.total,
+    cells: (r) => at(r)?.cells ?? [],
+    wrapped: (r) => at(r)?.wrapped ?? false,
+  };
+}
+
+// 0 blank, 1 punctuation, 2 word characters (vi word classes), 3 an empty row.
+const charClass = (ch) => {
+  if (ch === undefined || ch.trim() === "") {
+    return 0;
+  }
+  return /^[\p{L}\p{N}_]/u.test(ch) ? 2 : 1;
+};
+
+// The places a word motion can stop in row r, in reading order. A row that ends a line
+// ends with a blank; an empty row is a stop of its own, as in vi.
+function stops(text, r) {
+  const cells = text.cells(r);
+  const out = [];
+  cells.forEach((ch, col) => {
+    if (ch !== "") {
+      out.push({ row: r, col, k: charClass(ch) });
+    }
+  });
+  if (!out.some(s => s.k)) {
+    return [{ row: r, col: 0, k: 3 }];
+  }
+  if (!text.wrapped(r)) {
+    out.push({ row: r, col: cells.length, k: 0, brk: true });
+  }
+  return out;
+}
+
+function walker(text, at) {
+  let row = at.row;
+  let list = stops(text, row);
+  let i = 0;
+  while (i + 1 < list.length && list[i + 1].col <= at.col) {
+    i++;
+  }
+  return {
+    get: () => list[i],
+    step(dir) {
+      if (i + dir >= 0 && i + dir < list.length) {
+        i += dir;
+        return true;
+      }
+      if (row + dir < 0 || row + dir >= text.total) {
+        return false;
+      }
+      row += dir;
+      list = stops(text, row);
+      i = dir > 0 ? 0 : list.length - 1;
+      return true;
+    },
+  };
+}
+
+const cellOf = (s) => ({ row: s.row, col: s.col });
+
+// w, b and e over the terminal's text, as in vi.
+export function wordMotion(text, at, motion) {
+  const w = walker(text, at);
+  if (motion === "word_next") {
+    const k = w.get().k;
+    if (k === 3) {
+      w.step(1);
+    } else if (k) {
+      while (w.get().k === k && w.step(1)) { /* skip the word */ }
+    }
+    while (w.get().k === 0 && w.step(1)) { /* skip blanks */ }
+    if (w.get().k === 0) {
+      return at;
+    }
+    return cellOf(w.get());
+  }
+  if (motion === "word_end") {
+    if (!w.step(1)) {
+      return at;
+    }
+    while ((w.get().k === 0 || w.get().k === 3) && w.step(1)) { /* skip blanks */ }
+    const k = w.get().k;
+    if (k === 0 || k === 3) {
+      return at;
+    }
+    while (w.step(1)) {
+      if (w.get().k !== k) {
+        w.step(-1);
+        break;
+      }
+    }
+    return cellOf(w.get());
+  }
+  if (!w.step(-1)) {
+    return at;
+  }
+  while (w.get().k === 0 && w.step(-1)) { /* skip blanks */ }
+  const k = w.get().k;
+  if (k === 0) {
+    return at;
+  }
+  if (k !== 3) {
+    while (w.step(-1)) {
+      if (w.get().k !== k) {
+        w.step(1);
+        break;
+      }
+    }
+  }
+  return cellOf(w.get());
+}
+
+const blankRow = (text, r) => text.cells(r).every(ch => ch.trim() === "");
+
+// { and }: the blank row before or after the paragraph, as in vi.
+export function paragraphMotion(text, at, motion) {
+  const dir = motion === "para_down" ? 1 : -1;
+  const last = text.total - 1;
+  let r = at.row;
+  while (r >= 0 && r <= last && blankRow(text, r)) {
+    r += dir;
+  }
+  while (r >= 0 && r <= last && !blankRow(text, r)) {
+    r += dir;
+  }
+  return { row: clamp(r, 0, last), col: 0 };
+}
+
+// adjust_selection directions that take the moving end from `from` to `to`.
+export function jumpSteps(from, to, len) {
+  const steps = [];
+  const page = Math.max(1, len);
+  let d = to.row - from.row;
+  while (Math.abs(d) >= page) {
+    steps.push(d > 0 ? "page_down" : "page_up");
+    d -= Math.sign(d) * page;
+  }
+  for (; d !== 0; d -= Math.sign(d)) {
+    steps.push(d > 0 ? "down" : "up");
+  }
+  steps.push("line_start");
+  for (let i = 0; i < to.col; i++) {
+    steps.push("right");
+  }
+  return steps;
+}
+
 // adjust_selection directions for select state. Half pages step a line at a time.
 function adjustSteps(motion, times, g) {
   if (motion === "half_up" || motion === "half_down") {
@@ -142,6 +356,7 @@ export default class CopyMode extends View {
     this.idle = Promise.resolve();
     this.terminal = focused()?.terminal ?? null;
     this.cursor = null;
+    this.text = null;
     this.handle = cx.focus_handle();
     this.handle.focus();
     if (!this.terminal) {
@@ -236,7 +451,68 @@ export default class CopyMode extends View {
     }
   }
 
+  // The terminal's text, read once for each burst of keys.
+  async loadText(g) {
+    if (this.text) {
+      return this.text;
+    }
+    const read = async (args) => {
+      try {
+        const result = await hc(["read", this.terminal, ...args, "--json"]);
+        if (result.code !== 0) {
+          return null;
+        }
+        return JSON.parse(result.stdout).text;
+      } catch {
+        return null;
+      }
+    };
+    let history = null;
+    if (g.history) {
+      history = await read(["--lines", String(g.total)]);
+    }
+    const screen = await read([]);
+    this.text = buildText(history, screen, g);
+    return this.text;
+  }
+
+  // Moves the cursor (or the moving end in select state) to a cell.
+  async jump(to, selecting, g) {
+    if (!selecting) {
+      this.cursor = to;
+      this.select(to, "cell");
+      await this.follow(to.row, 0);
+      return;
+    }
+    const before = this.selection();
+    for (const direction of jumpSteps(this.cursor, to, g.len)) {
+      run("terminal.adjust_selection", { terminal: this.terminal, direction });
+    }
+    await this.readCursor(before);
+  }
+
+  async textMove(motion, times, selecting) {
+    const g = this.geometry();
+    if (!g || !this.cursor) {
+      return;
+    }
+    const text = await this.loadText(g);
+    let to = this.cursor;
+    for (let i = 0; i < times; i++) {
+      if (motion.startsWith("para_")) {
+        to = paragraphMotion(text, to, motion);
+      } else {
+        to = wordMotion(text, to, motion);
+      }
+    }
+    await this.jump(to, selecting, g);
+  }
+
   async move(motion, times, selecting) {
+    if (TEXT.has(motion)) {
+      await this.textMove(motion, times, selecting);
+      return;
+    }
     const g = this.geometry();
     if (selecting || !g || !this.cursor) {
       // adjust_selection keeps the anchor and makes the view follow the moving end.
@@ -303,6 +579,7 @@ export default class CopyMode extends View {
         }
       } finally {
         this.draining = false;
+        this.text = null;
         if (!this.closed) {
           this.cx.notify();
         }

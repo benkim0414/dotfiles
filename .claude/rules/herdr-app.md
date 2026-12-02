@@ -36,16 +36,22 @@ Only files the person owns:
   prefix opens it with `[`. It moves Herdr's text selection: a one-cell
   selection is the cursor. `h/j/k/l`, `0`/`^`/`$` and `gg`/`G` move it.
   `Ctrl+u`/`Ctrl+d` move it and the view half a page, and `Ctrl+b`/`Ctrl+f`
-  a full page. A count repeats a motion (`5k`). `v` or `space`
+  a full page. `w`/`b`/`e` move by words and `{`/`}` by paragraphs.
+  A count repeats a motion (`5k`). `v` or `space`
   starts a selection and `V` a line selection. `y` or `Enter` copies and closes. In
   move state they copy the cursor line. `q`, `Esc` or `Ctrl+c` close without
-  copying. Closing returns a scrolled view to the bottom. Herdr has no word
-  motions, so `w`/`b`/`e` do nothing.
+  copying. Closing returns a scrolled view to the bottom.
   In move state the mod selects the target cell directly, from the size in
   `terminals()` and `panes()[].scroll`, and scrolls the view itself:
   `terminal.select` does not scroll and fails outside the history. A wider
   `adjust_selection` step would flash a line or a page. `focused().selection`
   shows a command's result a frame late, so the mod waits before it reads it.
+  Herdr has no word motions, so word and paragraph motions read the text
+  with `hc read`. Its history is logical lines: the mod wraps them by
+  `cols` (wide characters take two cells) and aligns them to the bottom row,
+  above the exact screen text. `hc read` can keep less history than Herdr,
+  and a resize reflows old lines, so far back in the history (or in
+  full-screen TUIs) a target can be off by some rows.
   Its bar sits on the window's bottom edge, like the herdr TUI bar. Popups
   have no bottom anchor, so `mod.json` asks for a point below the window
   (`"at": {"x": 0, "y": 100000}`) and Herdr moves the popup back inside it.

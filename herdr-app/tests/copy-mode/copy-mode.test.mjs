@@ -83,10 +83,18 @@ const theme = () => ({});
 const settings = () => ({font_family: 'Test Mono'});
 const source = readFileSync(new URL('mods/copy-mode/main.js', app), 'utf8')
   .replace(/^import .*;$/gm, '').replace('export default ', '').replace(/^export function/gm, 'function');
-const [CopyMode, copyKey, target] = new Function(
+// The terminal's text as `hc read` prints it: logical lines, history and screen.
+let lines;
+const hc = async args => {
+  const all = lines ?? Array.from({length: total}, (_, i) => `line ${i}`);
+  const text = args.includes('--lines') ? all.join('\n') : all.slice(-len).join('\n');
+  return {code: 0, stdout: JSON.stringify({text}), stderr: ''};
+};
+const [CopyMode, copyKey, target, buildText, wordMotion, paragraphMotion, wrapRows, jumpSteps] = new Function(
   'View', 'div', 'h_flex', 'run', 'props', 'focused', 'closeOverlay', 'theme', 'terminals', 'panes', 'settings',
-  `${source}\nreturn [CopyMode, copyKey, target];`,
-)(class {}, div, div, run, props, focused, closeOverlay, theme, terminals, panes, settings);
+  'hc',
+  `${source}\nreturn [CopyMode, copyKey, target, buildText, wordMotion, paragraphMotion, wrapRows, jumpSteps];`,
+)(class {}, div, div, run, props, focused, closeOverlay, theme, terminals, panes, settings, hc);
 const ctx = {focus_handle: () => ({focus() {}}), stop_propagation() {}, notify() {}, sleep: frame};
 let mode;
 
@@ -96,6 +104,7 @@ beforeEach(() => {
   alternate = false;
   reportsSize = true;
   cursorAt = {row: 90, col: 4};
+  lines = null;
 });
 
 async function open(id = 't1') {
@@ -373,4 +382,40 @@ it('maps keys to steps and motions to cells without side effects', () => {
   const g = {cols: 80, total: 100, len: 20};
   assert.deepEqual(target({row: 5, col: 5}, 'half_up', 1, g), {row: 0, col: 5});
   assert.deepEqual(target({row: 5, col: 5}, 'line_end', 1, g), {row: 5, col: 79});
+});
+
+// A text of 100 lines: `text(rows)` puts the given lines at those rows.
+const textWith = rows => Array.from({length: 100}, (_, i) => rows[i] ?? `line ${i}`);
+it('moves by words and paragraphs with w, b, e, { and }', async () => {
+  lines = textWith({90: 'one two.three', 91: '', 92: 'four'});
+  cursorAt = {row: 90, col: 0};
+  await open();
+  await send('w');
+  assert.deepEqual(selection, sel(90, 4));
+  await send('w');
+  assert.deepEqual(selection, sel(90, 7));
+  await send('e');
+  assert.deepEqual(selection, sel(90, 12));
+  await send('w');
+  assert.deepEqual(selection, sel(91, 0));
+  await send('2', 'b');
+  assert.deepEqual(selection, sel(90, 7));
+  await send('shift-]');
+  assert.deepEqual(selection, sel(91, 0));
+  await send('{');
+  assert.deepEqual(selection, sel(0, 0));
+  assert.equal(widest, 1);
+});
+
+it('wraps long lines and wide characters into rows and aligns them to the bottom', () => {
+  const rows = wrapRows(['abcdef', '한글x'], 4);
+  assert.deepEqual(rows.map(r => r.cells.join('|')), ['a|b|c|d', 'e|f', '한||글|', 'x']);
+  assert.deepEqual(rows.map(r => r.wrapped), [true, false, true, false]);
+  // Herdr keeps more history than hc read: the text fills the bottom rows.
+  const text = buildText('old\nabcdef\nscr', 'scr', {cols: 4, total: 10, len: 1});
+  assert.deepEqual([6, 7, 8, 9].map(r => text.cells(r).join('')), ['old', 'abcd', 'ef', 'scr']);
+  assert.deepEqual(text.cells(0), []);
+  assert.deepEqual(wordMotion(text, {row: 7, col: 0}, 'word_next'), {row: 9, col: 0});
+  assert.deepEqual(paragraphMotion(text, {row: 9, col: 0}, 'para_up'), {row: 5, col: 0});
+  assert.deepEqual(jumpSteps({row: 5, col: 3}, {row: 1, col: 2}, 3), ['page_up', 'up', 'line_start', 'right', 'right']);
 });
