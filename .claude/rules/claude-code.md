@@ -36,10 +36,17 @@ the mouse wheel scrolls. `/tui fullscreen` writes this key; revert it.
 
 ## Global tools (kept light)
 
-Every session gets RTK (see the root `CLAUDE.md`), one local hook, and two
-vendored skills. User-scope MCP servers are device-local
-(`~/.claude.json`), not part of this repo. `enabledPlugins` stays empty. Each repo enables its own plugins and MCP
-servers; for repos shared with teammates, use the gitignored
+Every session gets RTK (see the root `CLAUDE.md`), one local hook, two
+vendored skills and one plugin. User-scope MCP servers are device-local
+(`~/.claude.json`), not part of this repo.
+
+The one global plugin is `egm@egm`: the
+[Elephant-Goldfish Model](https://github.com/google/elephant-goldfish-model)
+design and review skills (Apache-2.0), from the upstream marketplace. It is
+a plugin, not a vendored skill: the skills read files under
+`${CLAUDE_PLUGIN_ROOT}` and start the plugin's reviewer agents.
+
+Other than that, each repo enables its own plugins and MCP servers; for repos shared with teammates, use the gitignored
 `.claude/settings.local.json` and `claude mcp add --scope local`.
 
 To make a plugin global anyway: add it under `enabledPlugins`, and add its
