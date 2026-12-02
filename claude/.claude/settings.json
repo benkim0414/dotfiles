@@ -282,5 +282,16 @@
   "outputStyle": "ASD-STE100",
   "editorMode": "vim",
   "agentPushNotifEnabled": true,
-  "tui": "default"
+  "tui": "default",
+  "extraKnownMarketplaces": {
+    "egm": {
+      "source": {
+        "source": "github",
+        "repo": "google/elephant-goldfish-model"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "egm@egm": true
+  }
 }
