@@ -29,6 +29,7 @@ Only files the person owns:
   `gg`/`G` switch to the first/last space. `Enter` confirms the current space
   and closes the overlay. `Esc` also closes the overlay.
   `/` opens the original picker.
+  `[` opens copy mode (see `mods/copy-mode/`).
   `b` collapses or expands the sidebar. The native direct shortcuts
   (`Cmd+B` on macOS and `Ctrl+Shift+B` on Linux) still hide or show it.
 - `mods/copy-mode/`: a vi-style copy mode for the focused terminal. The

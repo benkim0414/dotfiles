@@ -86,7 +86,7 @@ it('shows the prefix commands as keycaps without submenu-only keys', () => {
     'N', 'w', 'W', 'D',
     'c', 'n', 'p', '1–9', 'T', 'X',
     's', 'v', 'h', 'j', 'k', 'l', 'Tab', 'Shift+Tab', 'x', 'z',
-    'g', 'b', ',', '?',
+    'g', 'b', '[', ',', '?',
   ]);
 });
 
@@ -122,6 +122,13 @@ it('dismisses the overlay without running an action for unmapped n chords', () =
   for (const chord of ['alt-shift-n', 'ctrl-shift-n']) {
     press('n', chord);
     assert.deepEqual(calls, [['close', 'test-overlay']]);
+  }
+});
+
+it('opens copy mode on prefix [', () => {
+  for (const chord of ['[', 'bracketleft']) {
+    press('[', chord);
+    assert.deepEqual(calls, [['close', 'test-overlay'], ['mod.open', {name: 'copy-mode'}]]);
   }
 });
 

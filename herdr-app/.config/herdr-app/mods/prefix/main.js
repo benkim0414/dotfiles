@@ -56,6 +56,7 @@ const CHEATSHEETS = {
     ["Zoom pane", "z"],
     ["Navigation mode", "g"],
     ["Toggle sidebar rail", "b"],
+    ["Copy mode", "["],
     ["Settings", ","],
     ["Help", "?"],
   ]],
@@ -239,6 +240,9 @@ export default class Prefix extends View {
     }
     const action = prefixAction(key);
     closeOverlay(overlay);
+    if (key === "[" || key === "bracketleft") {
+      return run("mod.open", { name: "copy-mode" });
+    }
     if (key === "b") {
       return toggleSidebarRail();
     }
