@@ -35,7 +35,8 @@ Only files the person owns:
 - `mods/copy-mode/`: a vi-style copy mode for the focused terminal. The
   prefix opens it with `[`. It moves Herdr's text selection: a one-cell
   selection is the cursor. `h/j/k/l`, `0`/`^`/`$` and `gg`/`G` move it.
-  `w`/`b`/`e` move by words and `{`/`}` by paragraphs.
+  `w`/`b`/`e` move by words, `W`/`B`/`E` by blank-separated WORDs (as in
+  tmux), and `{`/`}` by paragraphs.
   `Ctrl+u`/`Ctrl+d` move it and the view half a page, and `Ctrl+b`/`Ctrl+f`
   a full page. A count repeats a motion (`5k`). `/` and `?` search forward
   and backward (upper case in the query matches case), and `n`/`N` repeat.

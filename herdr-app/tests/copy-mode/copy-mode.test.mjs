@@ -480,6 +480,35 @@ it('keeps the anchor when a search moves the end in select state', async () => {
   assert.deepEqual(selection, sel(90, 4, 70, 0));
 });
 
+it('moves by blank-separated WORDs with W, B and E, as in tmux', async () => {
+  lines = textWith({90: 'one two.three, four', 91: '', 92: 'x.y'});
+  cursorAt = {row: 90, col: 0};
+  await open();
+  await send('shift-w');
+  assert.deepEqual(selection, sel(90, 4));
+  await send('shift-e');
+  assert.deepEqual(selection, sel(90, 13));
+  await send('shift-w');
+  assert.deepEqual(selection, sel(90, 15));
+  await send('shift-w');
+  assert.deepEqual(selection, sel(91, 0));
+  await send('shift-w');
+  assert.deepEqual(selection, sel(92, 0));
+  await send('shift-e');
+  assert.deepEqual(selection, sel(92, 2));
+  await send('2', 'shift-b');
+  assert.deepEqual(selection, sel(91, 0));
+  await send('shift-b');
+  assert.deepEqual(selection, sel(90, 15));
+  await send('shift-b');
+  assert.deepEqual(selection, sel(90, 4));
+  // The keystroke can also come as the upper-case letter.
+  await send('W');
+  assert.deepEqual(selection, sel(90, 15));
+  await send('B', 'E');
+  assert.deepEqual(selection, sel(90, 13));
+});
+
 it('moves by words and paragraphs with w, b, e, { and }', async () => {
   lines = textWith({90: 'one two.three', 91: '', 92: 'four'});
   cursorAt = {row: 90, col: 0};

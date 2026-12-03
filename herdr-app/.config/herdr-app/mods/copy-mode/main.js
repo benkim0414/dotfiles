@@ -16,11 +16,17 @@ const MOTIONS = {
   "ctrl-b": "page_up", pageup: "page_up",
   "ctrl-f": "page_down", pagedown: "page_down",
   w: "word_next", b: "word_back", e: "word_end",
+  // WORDs: runs of non-blank characters (tmux next-space, previous-space, next-space-end).
+  W: "bigword_next", "shift-w": "bigword_next",
+  B: "bigword_back", "shift-b": "bigword_back",
+  E: "bigword_end", "shift-e": "bigword_end",
   "{": "para_up", "shift-{": "para_up", "shift-[": "para_up",
   "}": "para_down", "shift-}": "para_down", "shift-]": "para_down",
 };
 // Motions that need the terminal's text (read with `terminalRows`).
-const TEXT = new Set(["word_next", "word_back", "word_end", "para_up", "para_down"]);
+const TEXT = new Set([
+  "word_next", "word_back", "word_end", "bigword_next", "bigword_back", "bigword_end", "para_up", "para_down",
+]);
 const SEARCH = { "/": "forward", slash: "forward", "?": "backward", "shift-?": "backward", "shift-/": "backward" };
 // Motions that a count does not repeat.
 const ABSOLUTE = new Set(["top", "bottom", "line_start", "line_end"]);
@@ -181,21 +187,22 @@ export function viewText(read, total) {
 }
 
 // 0 blank, 1 punctuation, 2 word characters (vi word classes), 3 an empty row.
-const charClass = (ch) => {
+// For WORDs (big), every non-blank character is class 2.
+const charClass = (ch, big) => {
   if (ch === undefined || ch.trim() === "") {
     return 0;
   }
-  return /^[\p{L}\p{N}_]/u.test(ch) ? 2 : 1;
+  return big || /^[\p{L}\p{N}_]/u.test(ch) ? 2 : 1;
 };
 
 // The places a word motion can stop in row r, in reading order. A row that ends a line
 // ends with a blank; an empty row is a stop of its own, as in vi.
-function stops(text, r) {
+function stops(text, r, big) {
   const cells = text.cells(r);
   const out = [];
   cells.forEach((ch, col) => {
     if (ch !== "") {
-      out.push({ row: r, col, k: charClass(ch) });
+      out.push({ row: r, col, k: charClass(ch, big) });
     }
   });
   if (!out.some(s => s.k)) {
@@ -207,9 +214,9 @@ function stops(text, r) {
   return out;
 }
 
-function walker(text, at) {
+function walker(text, at, big) {
   let row = at.row;
-  let list = stops(text, row);
+  let list = stops(text, row, big);
   let i = 0;
   while (i + 1 < list.length && list[i + 1].col <= at.col) {
     i++;
@@ -225,7 +232,7 @@ function walker(text, at) {
         return false;
       }
       row += dir;
-      list = stops(text, row);
+      list = stops(text, row, big);
       i = dir > 0 ? 0 : list.length - 1;
       return true;
     },
@@ -234,9 +241,13 @@ function walker(text, at) {
 
 const cellOf = (s) => ({ row: s.row, col: s.col });
 
-// w, b and e over the terminal's text, as in vi.
+// w, b and e over the terminal's text, as in vi. W, B and E (bigword_*) do the same over WORDs.
 export function wordMotion(text, at, motion) {
-  const w = walker(text, at);
+  const big = motion.startsWith("bigword_");
+  if (big) {
+    motion = motion.replace("bigword_", "word_");
+  }
+  const w = walker(text, at, big);
   if (motion === "word_next") {
     const k = w.get().k;
     if (k === 3) {
