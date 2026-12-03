@@ -60,10 +60,13 @@ const run = (name, args) => {
   calls.push([name, args]);
   if (name === 'terminal.select') {
     const at = args.at === 'cursor' ? cursorAt : args.at;
-    if (at.row < 0 || at.row >= total || at.col < 0 || at.col >= COLS) {
-      throw new Error('select outside the screen and history: ' + JSON.stringify(at));
+    const to = args.to ?? at;
+    for (const cell of [at, to]) {
+      if (cell.row < 0 || cell.row >= total || cell.col < 0 || cell.col >= COLS) {
+        throw new Error('select outside the screen and history: ' + JSON.stringify(cell));
+      }
     }
-    real = {start: {...at}, end: {...at}};
+    real = {start: {...at}, end: {...to}};
   } else if (name === 'terminal.adjust_selection') {
     real = {start: real.start, end: STEPS[args.direction](real.end)};
   } else if (name === 'terminal.clear_selection') {
@@ -109,10 +112,10 @@ const InputState = {new: () => ({
   on: (event, fn) => { inputHandlers[event] = fn; return true; },
 })};
 const Input = {new: () => div()};
-const [CopyMode, copyKey, target, viewText, wordMotion, paragraphMotion, findMatch, jumpSteps] = new Function(
+const [CopyMode, copyKey, target, viewText, wordMotion, paragraphMotion, findMatch] = new Function(
   'View', 'div', 'h_flex', 'run', 'props', 'focused', 'closeOverlay', 'theme', 'terminals', 'panes', 'settings',
   'terminalRows', 'InputState', 'Input',
-  `${source}\nreturn [CopyMode, copyKey, target, viewText, wordMotion, paragraphMotion, findMatch, jumpSteps];`,
+  `${source}\nreturn [CopyMode, copyKey, target, viewText, wordMotion, paragraphMotion, findMatch];`,
 )(class {}, div, div, run, props, focused, closeOverlay, theme, terminals, panes, settings, terminalRows, InputState, Input);
 const ctx = {focus_handle: () => ({focus() {}}), stop_propagation() {}, notify() {}, sleep: frame};
 let mode;
@@ -498,6 +501,28 @@ it('moves by words and paragraphs with w, b, e, { and }', async () => {
   assert.equal(widest, 1);
 });
 
+it('sets the moving end of a selection with one terminal.select to the word target', async () => {
+  lines = textWith({90: 'After the restart, open'});
+  cursorAt = {row: 90, col: 0};
+  await open();
+  await send('v');
+  calls = [];
+  await send('e');
+  assert.deepEqual(selection, sel(90, 0, 90, 4));
+  await send('w');
+  assert.deepEqual(selection, sel(90, 0, 90, 6));
+  await send('b');
+  assert.deepEqual(selection, sel(90, 0, 90, 0));
+  assert.ok(!names().includes('terminal.adjust_selection'));
+  assert.deepEqual(calls.filter(([name]) => name === 'terminal.select').map(([, a]) => [a.at, a.to, a.mode]), [
+    [{row: 90, col: 0}, {row: 90, col: 4}, 'cell'],
+    [{row: 90, col: 0}, {row: 90, col: 6}, 'cell'],
+    [{row: 90, col: 0}, {row: 90, col: 0}, 'cell'],
+  ]);
+  await send('v', 'shift-v', 'w');
+  assert.equal(calls.at(-1)[1].mode, 'line');
+});
+
 it('moves by words on a row past the first block of 128 rows', async () => {
   total = 300;
   lines = Array.from({length: total}, (_, i) => i === 290 ? 'alpha beta, gamma' : `line ${i}`);
@@ -543,5 +568,4 @@ it('reads terminalRows cells as blanks, wide characters and wrapped rows', () =>
   const none = viewText(() => null, 10);
   assert.deepEqual(none.cells(3), []);
   assert.equal(none.wrapped(3), false);
-  assert.deepEqual(jumpSteps({row: 5, col: 3}, {row: 1, col: 2}, 3), ['page_up', 'up', 'line_start', 'right', 'right']);
 });

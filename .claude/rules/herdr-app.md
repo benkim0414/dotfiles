@@ -54,7 +54,9 @@ Only files the person owns:
   `terminalRows()`, 128 rows at a time, only the blocks a motion reaches.
   Its rows use the selection's row numbers and keep Herdr's wraps. Do not
   use `hc read`: it gives logical lines, and wrapping them again moves rows
-  away from the cursor row.
+  away from the cursor row. In a selection, these motions send one
+  `terminal.select {at: anchor, to, mode}`. `adjust_selection` steps
+  (`line_start`, then `right` per column) can end one cell off the target.
   Its panel shows the herdr TUI hints with the prefix panel's look
   (popover, keycaps, UI font). The prefix opens it at the bottom center:
   popups have no bottom anchor, so it reads the window size from GPUI's

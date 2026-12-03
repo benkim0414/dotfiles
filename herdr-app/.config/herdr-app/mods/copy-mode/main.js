@@ -346,25 +346,6 @@ export function findMatch(text, at, query, dir) {
   return null;
 }
 
-// adjust_selection directions that take the moving end from `from` to `to`.
-export function jumpSteps(from, to, len) {
-  const steps = [];
-  const page = Math.max(1, len);
-  let d = to.row - from.row;
-  while (Math.abs(d) >= page) {
-    steps.push(d > 0 ? "page_down" : "page_up");
-    d -= Math.sign(d) * page;
-  }
-  for (; d !== 0; d -= Math.sign(d)) {
-    steps.push(d > 0 ? "down" : "up");
-  }
-  steps.push("line_start");
-  for (let i = 0; i < to.col; i++) {
-    steps.push("right");
-  }
-  return steps;
-}
-
 // adjust_selection directions for select state. Half pages step a line at a time.
 function adjustSteps(motion, times, g) {
   if (motion === "half_up" || motion === "half_down") {
@@ -385,6 +366,9 @@ export default class CopyMode extends View {
     this.state = { mode: "move", count: "", pendingG: false };
     this.closed = false;
     this.scrolled = false;
+    // The selection's anchor and mode, set when a selection starts.
+    this.anchor = null;
+    this.selectMode = "cell";
     this.queue = [];
     this.idle = Promise.resolve();
     this.terminal = focused()?.terminal ?? null;
@@ -501,17 +485,16 @@ export default class CopyMode extends View {
   }
 
   // Moves the cursor (or the moving end in select state) to a cell.
-  async jump(to, selecting, g) {
+  async jump(to, selecting) {
     if (!selecting) {
       this.cursor = to;
       this.select(to, "cell");
       await this.follow(to.row, 0);
       return;
     }
+    // One exact select from the anchor: adjust_selection steps can miss the cell.
     const before = this.selection();
-    for (const direction of jumpSteps(this.cursor, to, g.len)) {
-      run("terminal.adjust_selection", { terminal: this.terminal, direction });
-    }
+    run("terminal.select", { terminal: this.terminal, at: this.anchor ?? before?.start, to, mode: this.selectMode });
     await this.readCursor(before);
   }
 
@@ -529,7 +512,7 @@ export default class CopyMode extends View {
         to = wordMotion(text, to, motion);
       }
     }
-    await this.jump(to, selecting, g);
+    await this.jump(to, selecting);
   }
 
   async find(which, times, selecting) {
@@ -551,7 +534,7 @@ export default class CopyMode extends View {
       }
       to = next;
     }
-    await this.jump(to, selecting, g);
+    await this.jump(to, selecting);
   }
 
   // Enter in the search field: search, then give the keys back to copy mode.
@@ -614,6 +597,8 @@ export default class CopyMode extends View {
     } else if (action === "move") {
       await this.move(...args);
     } else if (action === "select") {
+      this.anchor = this.cursor;
+      this.selectMode = args[0];
       this.select(this.cursor ?? "cursor", args[0]);
     } else if (action === "collapse") {
       await this.readCursor(this.selection());
