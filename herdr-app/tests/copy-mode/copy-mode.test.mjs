@@ -83,12 +83,22 @@ const theme = () => ({});
 const settings = () => ({font_family: 'Test Mono'});
 const source = readFileSync(new URL('mods/copy-mode/main.js', app), 'utf8')
   .replace(/^import .*;$/gm, '').replace('export default ', '').replace(/^export function/gm, 'function');
-// The terminal's text as `hc read` prints it: logical lines, history and screen.
+// The terminal's rows as terminalRows gives them: one entry of `lines` per row, padded with
+// empty cells to COLS. An entry {text, wrapped} wraps onto the next row.
 let lines;
-const hc = async args => {
+let rowReads;
+const terminalRows = (t, from, count) => {
+  rowReads.push([from, count]);
   const all = lines ?? Array.from({length: total}, (_, i) => `line ${i}`);
-  const text = args.includes('--lines') ? all.join('\n') : all.slice(-len).join('\n');
-  return {code: 0, stdout: JSON.stringify({text}), stderr: ''};
+  const rows = all.slice(from, from + count).map(line => {
+    const {text, wrapped = false} = typeof line === 'string' ? {text: line} : line;
+    const cells = [...text].map(ch => ({text: ch, wide: false}));
+    while (cells.length < COLS) {
+      cells.push({text: '', wide: false});
+    }
+    return {cells, wrapped};
+  });
+  return {total: all.length, rows};
 };
 let inputValue = '';
 let inputHandlers = {};
@@ -99,11 +109,11 @@ const InputState = {new: () => ({
   on: (event, fn) => { inputHandlers[event] = fn; return true; },
 })};
 const Input = {new: () => div()};
-const [CopyMode, copyKey, target, buildText, wordMotion, paragraphMotion, findMatch, wrapRows, jumpSteps] = new Function(
+const [CopyMode, copyKey, target, viewText, wordMotion, paragraphMotion, findMatch, jumpSteps] = new Function(
   'View', 'div', 'h_flex', 'run', 'props', 'focused', 'closeOverlay', 'theme', 'terminals', 'panes', 'settings',
-  'hc', 'InputState', 'Input',
-  `${source}\nreturn [CopyMode, copyKey, target, buildText, wordMotion, paragraphMotion, findMatch, wrapRows, jumpSteps];`,
-)(class {}, div, div, run, props, focused, closeOverlay, theme, terminals, panes, settings, hc, InputState, Input);
+  'terminalRows', 'InputState', 'Input',
+  `${source}\nreturn [CopyMode, copyKey, target, viewText, wordMotion, paragraphMotion, findMatch, jumpSteps];`,
+)(class {}, div, div, run, props, focused, closeOverlay, theme, terminals, panes, settings, terminalRows, InputState, Input);
 const ctx = {focus_handle: () => ({focus() {}}), stop_propagation() {}, notify() {}, sleep: frame};
 let mode;
 
@@ -114,6 +124,7 @@ beforeEach(() => {
   reportsSize = true;
   cursorAt = {row: 90, col: 4};
   lines = null;
+  rowReads = [];
   inputValue = '';
   inputHandlers = {};
 });
@@ -487,17 +498,50 @@ it('moves by words and paragraphs with w, b, e, { and }', async () => {
   assert.equal(widest, 1);
 });
 
-it('wraps long lines and wide characters into rows and aligns them to the bottom', () => {
-  const rows = wrapRows(['abcdef', '한글x'], 4);
-  assert.deepEqual(rows.map(r => r.cells.join('|')), ['a|b|c|d', 'e|f', '한||글|', 'x']);
-  assert.deepEqual(rows.map(r => r.wrapped), [true, false, true, false]);
-  // Herdr keeps more history than hc read: the text fills the bottom rows.
-  const text = buildText('old\nabcdef\nscr', 'scr', {cols: 4, total: 10, len: 1});
-  assert.deepEqual([6, 7, 8, 9].map(r => text.cells(r).join('')), ['old', 'abcd', 'ef', 'scr']);
-  assert.deepEqual(text.cells(0), []);
-  assert.deepEqual(findMatch(text, {row: 9, col: 0}, 'cdef', 1), null);
-  assert.deepEqual(findMatch(text, {row: 9, col: 0}, 'ef', -1), {row: 8, col: 0});
-  assert.deepEqual(wordMotion(text, {row: 7, col: 0}, 'word_next'), {row: 9, col: 0});
-  assert.deepEqual(paragraphMotion(text, {row: 9, col: 0}, 'para_up'), {row: 5, col: 0});
+it('moves by words on a row past the first block of 128 rows', async () => {
+  total = 300;
+  lines = Array.from({length: total}, (_, i) => i === 290 ? 'alpha beta, gamma' : `line ${i}`);
+  cursorAt = {row: 290, col: 0};
+  await open();
+  await send('w');
+  assert.deepEqual(selection, sel(290, 6));
+  await send('e');
+  assert.deepEqual(selection, sel(290, 9));
+  await send('w');
+  assert.deepEqual(selection, sel(290, 10));
+  await send('w');
+  assert.deepEqual(selection, sel(290, 12));
+  await send('b');
+  assert.deepEqual(selection, sel(290, 10));
+  // Each key reads only the block that holds row 290, besides the size read.
+  assert.deepEqual(new Set(rowReads.filter(([, count]) => count).map(String)), new Set(['256,44']));
+});
+
+it('reads terminalRows cells as blanks, wide characters and wrapped rows', () => {
+  const reads = [];
+  const read = (from, count) => {
+    reads.push(from);
+    const rows = Array.from({length: count}, (_, i) => ({
+      cells: from + i === 200
+        ? [{text: '한', wide: true}, {text: 'x', wide: false}, {text: '', wide: false}, {text: 'y', wide: false}]
+        : [{text: 'a', wide: false}],
+      wrapped: from + i === 199,
+    }));
+    return {total: 300, rows};
+  };
+  const text = viewText(read, 300);
+  assert.deepEqual(text.cells(200), ['한', '', 'x', ' ', 'y']);
+  assert.equal(text.wrapped(199), true);
+  assert.equal(text.wrapped(200), false);
+  text.cells(201);
+  assert.deepEqual(reads, [128]);
+  assert.deepEqual(text.cells(300), []);
+  assert.deepEqual(wordMotion(text, {row: 200, col: 0}, 'word_next'), {row: 200, col: 4});
+  // Row 199 wraps onto row 200: its 'a' and '한x' are one word.
+  assert.deepEqual(wordMotion(text, {row: 200, col: 4}, 'word_back'), {row: 199, col: 0});
+  assert.deepEqual(findMatch(text, {row: 200, col: 0}, 'y', 1), {row: 200, col: 4});
+  const none = viewText(() => null, 10);
+  assert.deepEqual(none.cells(3), []);
+  assert.equal(none.wrapped(3), false);
   assert.deepEqual(jumpSteps({row: 5, col: 3}, {row: 1, col: 2}, 3), ['page_up', 'up', 'line_start', 'right', 'right']);
 });

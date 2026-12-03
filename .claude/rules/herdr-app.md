@@ -50,12 +50,11 @@ Only files the person owns:
   `adjust_selection` step would flash a line or a page. `focused().selection`
   shows a command's result a frame late, so the mod waits before it reads it.
   Herdr has no word motions and `terminal.search` only opens the find bar, so
-  word, paragraph and search motions read the text with `hc read`. Its
-  history is logical lines: the mod wraps them by `cols` (wide characters
-  take two cells) and aligns them to the bottom row, above the exact screen
-  text. `hc read` can keep less history than Herdr, and a resize reflows old
-  lines, so far back in the history (or in full-screen TUIs) a match can be
-  off by some rows.
+  word, paragraph and search motions read Herdr's own rows with
+  `terminalRows()`, 128 rows at a time, only the blocks a motion reaches.
+  Its rows use the selection's row numbers and keep Herdr's wraps. Do not
+  use `hc read`: it gives logical lines, and wrapping them again moves rows
+  away from the cursor row.
   Its panel shows the herdr TUI hints with the prefix panel's look
   (popover, keycaps, UI font). The prefix opens it at the bottom center:
   popups have no bottom anchor, so it reads the window size from GPUI's

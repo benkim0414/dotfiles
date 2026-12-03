@@ -2,7 +2,7 @@
 // The selection is the cursor: one cell in move state, anchor..end in select state.
 import { View, div } from "gpui-kit";
 import { h_flex, InputState, Input } from "gpui-base";
-import { run, props, focused, closeOverlay, theme, terminals, panes, hc } from "herdr";
+import { run, props, focused, closeOverlay, theme, terminals, panes, terminalRows } from "herdr";
 
 const MOTIONS = {
   h: "left", left: "left",
@@ -19,7 +19,7 @@ const MOTIONS = {
   "{": "para_up", "shift-{": "para_up", "shift-[": "para_up",
   "}": "para_down", "shift-}": "para_down", "shift-]": "para_down",
 };
-// Motions that need the terminal's text (read with `hc read`).
+// Motions that need the terminal's text (read with `terminalRows`).
 const TEXT = new Set(["word_next", "word_back", "word_end", "para_up", "para_down"]);
 const SEARCH = { "/": "forward", slash: "forward", "?": "backward", "shift-?": "backward", "shift-/": "backward" };
 // Motions that a count does not repeat.
@@ -146,71 +146,37 @@ export function target(at, motion, times, g) {
   return { row: clamp(row, 0, g.total - 1), col: clamp(col, 0, g.cols - 1) };
 }
 
-// Cells a character takes: 2 for East Asian wide characters and emoji, 0 for marks.
-export function cellWidth(ch) {
-  const c = ch.codePointAt(0);
-  if (/\p{M}/u.test(ch) || c === 0x200d || (c >= 0xfe00 && c <= 0xfe0f)) {
-    return 0;
-  }
-  const wide = (c >= 0x1100 && c <= 0x115f) || (c >= 0x2e80 && c <= 0xa4cf) || (c >= 0xac00 && c <= 0xd7a3)
-    || (c >= 0xf900 && c <= 0xfaff) || (c >= 0xfe30 && c <= 0xfe4f) || (c >= 0xff00 && c <= 0xff60)
-    || (c >= 0xffe0 && c <= 0xffe6) || (c >= 0x1f300 && c <= 0x1faff) || (c >= 0x20000 && c <= 0x3fffd);
-  return wide ? 2 : 1;
-}
+// terminalRows reads at most this many rows at a time.
+const ROW_BLOCK = 128;
 
-// Logical lines to screen rows of `cols` cells. A wide character's second cell is "".
-// wrapped: the line goes on in the next row.
-export function wrapRows(lines, cols) {
-  const rows = [];
-  for (const line of lines) {
-    let cells = [];
-    for (const ch of line) {
-      const w = cellWidth(ch);
-      if (w === 0) {
-        if (cells.length) {
-          cells[cells.length - 1] += ch;
-        }
-        continue;
-      }
-      if (cells.length + w > cols) {
-        rows.push({ cells, wrapped: true });
-        cells = [];
-      }
-      cells.push(ch);
-      if (w === 2) {
-        cells.push("");
-      }
+// The terminal's rows as Herdr shows them, read in blocks when a motion needs them.
+// read(from, count): terminalRows for this terminal. Row numbers match the selection.
+// An empty cell is a blank. A wide character's second cell is "".
+export function viewText(read, total) {
+  const blocks = new Map();
+  const row = (r) => {
+    if (r < 0 || r >= total) {
+      return null;
     }
-    rows.push({ cells, wrapped: false });
-  }
-  return rows;
-}
-
-const splitLines = (text) => text.replace(/\n$/, "").split("\n");
-
-// The rows of the screen and history, bottom row last. `hc read` history is logical lines and
-// can be shorter than Herdr's, so it is wrapped and aligned to the screen above it.
-// The screen text is exact: one line for each screen row.
-export function buildText(history, screen, g) {
-  let screenRows = [];
-  if (screen != null) {
-    screenRows = splitLines(screen).map(line => {
-      const row = wrapRows([line], g.cols)[0];
-      row.wrapped = row.cells.length >= g.cols;
-      return row;
-    });
-  }
-  let rows = screenRows;
-  if (history != null) {
-    const all = wrapRows(splitLines(history), g.cols);
-    rows = [...all.slice(0, Math.max(0, all.length - screenRows.length)), ...rows];
-  }
-  const base = g.total - rows.length;
-  const at = (r) => rows[r - base];
+    const from = r - (r % ROW_BLOCK);
+    if (!blocks.has(from)) {
+      blocks.set(from, read(from, Math.min(ROW_BLOCK, total - from))?.rows ?? []);
+    }
+    return blocks.get(from)[r - from] ?? null;
+  };
   return {
-    total: g.total,
-    cells: (r) => at(r)?.cells ?? [],
-    wrapped: (r) => at(r)?.wrapped ?? false,
+    total,
+    cells: (r) => {
+      const out = [];
+      for (const cell of row(r)?.cells ?? []) {
+        out.push(cell.text === "" ? " " : cell.text);
+        if (cell.wide) {
+          out.push("");
+        }
+      }
+      return out;
+    },
+    wrapped: (r) => row(r)?.wrapped ?? false,
   };
 }
 
@@ -525,27 +491,12 @@ export default class CopyMode extends View {
   }
 
   // The terminal's text, read once for each burst of keys.
-  async loadText(g) {
-    if (this.text) {
-      return this.text;
+  loadText(g) {
+    if (!this.text) {
+      const read = (from, count) => terminalRows(this.terminal, from, count);
+      const total = read(0, 0)?.total ?? g.total;
+      this.text = viewText(read, total);
     }
-    const read = async (args) => {
-      try {
-        const result = await hc(["read", this.terminal, ...args, "--json"]);
-        if (result.code !== 0) {
-          return null;
-        }
-        return JSON.parse(result.stdout).text;
-      } catch {
-        return null;
-      }
-    };
-    let history = null;
-    if (g.history) {
-      history = await read(["--lines", String(g.total)]);
-    }
-    const screen = await read([]);
-    this.text = buildText(history, screen, g);
     return this.text;
   }
 
