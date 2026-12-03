@@ -15,11 +15,16 @@ key.
 Only files the person owns:
 
 - `keymaps/{macos,linux}/`: native Herdr App v0.1.16 shortcuts plus the
-  shared `ctrl-s` opener and `vim-nav` bindings. Herdr reads one `keys.json`
+  shared `ctrl-s` opener and the global `ctrl-h/j/k/l` vim-nav bindings. Herdr reads one `keys.json`
   and does not merge custom files with its defaults. When upgrading, compare
   each map with the new platform defaults before adding changed bindings.
-- `mods/vim-nav/`: vim-aware `ctrl-h/j/k/l` (a port of the
-  `vim-herdr-navigation` plugin). The Neovim side is
+- `mods/vim-nav-{left,down,up,right}/`: vim-aware `ctrl-h/j/k/l` (a port
+  of the `vim-herdr-navigation` plugin). Each key runs
+  `mod.open:vim-nav-<direction>`. The mod opens as an invisible 1x1 popup,
+  sends the chord to a foreground Vim or runs `pane.go`, and closes itself.
+  The four files are the same apart from the `DIRECTION` line, and a test
+  checks this. `mod.open` takes no props, and Herdr refuses an import from
+  another mod's folder. The Neovim side is
   `nvim/.config/nvim/lua/herdr_navigation.lua`, which calls
   `herdr-app do pane.go` when `HC_TERMINAL_ID` is set.
 - `mods/prefix/`: shared TUI-style shortcuts. `Shift+n` creates a space,
@@ -66,27 +71,20 @@ Only files the person owns:
   the fallback.
   After you add a mod folder, run `bash herdr-app/install.sh` again
   (`--no-folding` links files, not folders).
-- `layouts/vim-nav.json`: a clone of the shipped `main` layout with a hidden
-  0px `vim-nav` block.
 
 Herdr writes everything else (`settings.json`, `shared.json`, `view.json`,
 `layouts/.state/`, `icons/`, `frame/`) and the shipped layouts and mods.
 Keep those out of the package.
 
-## Layout and mod depend on each other
+## Keys that reach a mod
 
-A `<mod>.<command>` key reaches only a mod that the shown layout holds.
-Bind `ctrl-h/j/k/l` in `layout:vim-nav` so they work only in that layout and
-do not try to call a missing mod elsewhere. The prefix works in any layout.
-The block lives in a clone because Herdr owns the shipped `main` layout.
+A `<mod>.<command>` key reaches only a mod that the shown layout holds,
+and Herdr owns the shipped layouts. A `mod.open:<name>` key works in any
+layout, so the package binds its keys that way. A layout clone gets no
+updates from the shipped layout it copies.
 
-A clone gets no updates from the shipped `main`. To pick them up, run
-`herdr-app do layout.clone '{"name":"main","as":"vim-nav-new"}'`, add the
-`vim-nav` block again, and replace `layouts/vim-nav.json`.
-
-Structural window changes (sidebar side, panels, status bar, pane cards)
-go into `layouts/vim-nav.json`. Look (theme, fonts, zoom) goes in
-`settings.json`, which stays untracked.
+A mod that `mod.open` runs must return at once when `checking()` is true.
+`herdr-app check` runs `init()` for real, and `props()` is null then.
 
 ## Install with Stow
 
@@ -129,5 +127,7 @@ edit.
    after this update. Move that link aside and rerun the preview. Leave the
    other Stow links in place.
 3. Install from the main checkout and open the app.
-4. To enable Vim-aware navigation, run `herdr-app do layout.switch --name vim-nav`.
-   Herdr saves the choice in `shared.json`.
+4. If the device used the old `vim-nav` layout, run
+   `herdr-app do layout.switch --name main`. Then remove the dangling
+   `layouts/vim-nav.json` and `mods/vim-nav/` links under
+   `~/.config/herdr-app`.
