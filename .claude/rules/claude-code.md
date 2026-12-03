@@ -36,9 +36,9 @@ the mouse wheel scrolls. `/tui fullscreen` writes this key; revert it.
 
 ## Global tools (kept light)
 
-Every session gets RTK (see the root `CLAUDE.md`), one local hook, two
-vendored skills and one plugin. User-scope MCP servers are device-local
-(`~/.claude.json`), not part of this repo.
+Every session gets one local hook, two vendored skills and one plugin.
+User-scope MCP servers are device-local (`~/.claude.json`), not part of
+this repo.
 
 The one global plugin is `egm@egm`: the
 [Elephant-Goldfish Model](https://github.com/google/elephant-goldfish-model)

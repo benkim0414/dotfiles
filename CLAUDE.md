@@ -58,10 +58,3 @@ Other repos load secrets through mise:
 - Use `_.file`, not `_.source`: mise re-runs `_.source` scripts on every
   prompt.
 - `.env*` and `.mise.local.toml` stay uncommitted (gitignored).
-
-# RTK
-
-RTK (`brew "rtk"`) is a `PreToolUse` hook on `Bash` (`rtk hook claude`). It
-compacts output of git, test runners and builds. Failed runs keep full
-output: `rtk recall <id>`. Run a command raw with `rtk bypass <cmd>`.
-Defaults only; no config is stowed.
