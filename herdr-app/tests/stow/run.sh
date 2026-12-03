@@ -30,18 +30,20 @@ for system in Darwin Linux; do
   if [[ -L "$app/keys.json" ]] && jq -e --arg create "$create" --arg copy "$copy" --arg select "$select" --arg other "$other" '
     .global[$create] == "space.new" and .global[$other] == null and
     .global[$select] == "tab.select:1" and .terminal[$copy] == "terminal.copy" and
-    .global["ctrl-s"] == "mod.open:prefix" and .global["ctrl-h"] == null and
-    .["layout:vim-nav"]["ctrl-h"] == "vim-nav.left"
+    .global["ctrl-s"] == "mod.open:prefix" and
+    .global["ctrl-h"] == "mod.open:vim-nav-left" and .global["ctrl-j"] == "mod.open:vim-nav-down" and
+    .global["ctrl-k"] == "mod.open:vim-nav-up" and .global["ctrl-l"] == "mod.open:vim-nav-right" and
+    .["layout:vim-nav"] == null
   ' "$app/keys.json" >/dev/null; then
     ok "$system native bindings and shared shortcuts"
   else
     bad "$system keymap"
   fi
-  if [[ -L "$app/layouts/vim-nav.json" && -L "$app/mods/prefix/main.js" && -L "$app/mods/vim-nav/main.js" && -L "$app/mods/copy-mode/main.js" && -L "$app/mods/copy-mode/mod.json" && ! -L "$app/mods/prefix" && ! -L "$app/mods/prefix/gpui-kit.d.ts" && ! -L "$app/mods/prefix/jsconfig.json" && ! -e "$home/tests" && ! -e "$home/keymaps" && ! -e "$home/install.sh" ]] &&
+  if [[ ! -e "$app/layouts/vim-nav.json" && -L "$app/mods/prefix/main.js" && -L "$app/mods/vim-nav-left/main.js" && -L "$app/mods/vim-nav-down/main.js" && -L "$app/mods/vim-nav-up/main.js" && -L "$app/mods/vim-nav-right/mod.json" && ! -e "$app/mods/vim-nav" && -L "$app/mods/copy-mode/main.js" && -L "$app/mods/copy-mode/mod.json" && ! -L "$app/mods/prefix" && ! -L "$app/mods/prefix/gpui-kit.d.ts" && ! -L "$app/mods/prefix/jsconfig.json" && ! -e "$home/tests" && ! -e "$home/keymaps" && ! -e "$home/install.sh" ]] &&
     cmp -s "$app/shared.json" <(printf 'device state\n'); then
-    ok "$system shared layout and mods leave device state alone"
+    ok "$system shared mods leave device state alone"
   else
-    bad "$system layout or mod links"
+    bad "$system mod links"
   fi
 done
 

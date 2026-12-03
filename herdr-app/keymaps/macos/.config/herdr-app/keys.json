@@ -58,7 +58,11 @@
     "ctrl-7": "space.select:7",
     "ctrl-8": "space.select:8",
     "ctrl-9": "space.select:9",
-    "ctrl-s": "mod.open:prefix"
+    "ctrl-s": "mod.open:prefix",
+    "ctrl-h": "mod.open:vim-nav-left",
+    "ctrl-j": "mod.open:vim-nav-down",
+    "ctrl-k": "mod.open:vim-nav-up",
+    "ctrl-l": "mod.open:vim-nav-right"
   },
   "terminal": {
     "cmd-f": "terminal.search",
@@ -72,11 +76,5 @@
     "cmd-left": "send:\u0001",
     "cmd-right": "send:\u0005",
     "cmd-backspace": "send:\u0015"
-  },
-  "layout:vim-nav": {
-    "ctrl-h": "vim-nav.left",
-    "ctrl-j": "vim-nav.down",
-    "ctrl-k": "vim-nav.up",
-    "ctrl-l": "vim-nav.right"
   }
 }
