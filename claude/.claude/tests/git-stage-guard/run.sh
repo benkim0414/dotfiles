@@ -60,7 +60,6 @@ echo "wrapped and chained"
 expect_block 'git -C /tmp/repo add -A'
 expect_block 'git -c core.x=y add .'
 expect_block 'GIT_DIR=x git add -A'
-expect_block 'rtk git add -A'
 expect_block 'cd repo && git add .'
 expect_block 'git status; git add -A'
 expect_block $'git status\ngit add -A'

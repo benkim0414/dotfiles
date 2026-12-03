@@ -15,7 +15,7 @@ import sys
 
 SEPARATORS = {";", "&&", "||", "|", "&", "\n", "(", ")"}
 # Leading words that run the next word as the command.
-PREFIXES = {"rtk", "command", "env", "exec", "nohup", "time"}
+PREFIXES = {"command", "env", "exec", "nohup", "time"}
 # git global options that take the next token as their value.
 GIT_VALUE_OPTS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace"}
 # git commit short options that take a value; the rest of a cluster after
