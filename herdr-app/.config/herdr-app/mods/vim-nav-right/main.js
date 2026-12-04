@@ -6,7 +6,8 @@ import { props, run, focused, hc, notify, closeOverlay, checking } from "herdr";
 const DIRECTION = "right";
 
 const VIM = /^(g?(view|l?n?vim?x?)(diff)?|neovim)$/i;
-const KEY = { left: "ctrl+h", down: "ctrl+j", up: "ctrl+k", right: "ctrl+l" };
+// keys.json syntax, for terminal.send_key.
+const KEY = { left: "ctrl-h", down: "ctrl-j", up: "ctrl-k", right: "ctrl-l" };
 
 async function checkedHc(args) {
   const result = await hc(args);
@@ -17,6 +18,8 @@ async function checkedHc(args) {
 }
 
 // Sends the chord to a foreground Vim, or moves pane focus.
+// terminal.send_key presses the key at once. hc keys waits for ~3 s of
+// quiet, so a chord typed just after other keys arrives late.
 async function navigate(direction) {
   const initial = focused();
   const terminal = initial?.terminal;
@@ -28,7 +31,7 @@ async function navigate(direction) {
     }
     const name = JSON.parse(stdout).foreground?.name ?? "";
     if (VIM.test(name)) {
-      await checkedHc(["keys", terminal, KEY[direction]]);
+      run("terminal.send_key", { keys: KEY[direction], terminal });
       return;
     }
   }

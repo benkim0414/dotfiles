@@ -55,11 +55,11 @@ it('keeps the four mods the same except for the direction', () => {
   }
 });
 
-for (const [direction, chord] of [['left', 'ctrl+h'], ['down', 'ctrl+j'], ['up', 'ctrl+k'], ['right', 'ctrl+l']]) {
+for (const [direction, chord] of [['left', 'ctrl-h'], ['down', 'ctrl-j'], ['up', 'ctrl-k'], ['right', 'ctrl-l']]) {
   it(`vim-nav-${direction} forwards ${chord} to Vim and moves ${direction} otherwise`, async () => {
-    const vim = await navigate(direction, [foreground('nvim'), ok]);
-    deepStrictEqual(vim.calls, [['get', terminal, '--json'], ['keys', terminal, chord]]);
-    deepStrictEqual(vim.moves, []);
+    const vim = await navigate(direction, [foreground('nvim')]);
+    deepStrictEqual(vim.calls, [['get', terminal, '--json']], 'no hc keys: it waits for ~3 s of quiet');
+    deepStrictEqual(vim.moves, [['terminal.send_key', {keys: chord, terminal}]]);
     deepStrictEqual(vim.closed, [overlay]);
     const shell = await navigate(direction, [foreground('zsh')]);
     deepStrictEqual(shell.moves, [['pane.go', {direction}]]);
@@ -69,9 +69,9 @@ for (const [direction, chord] of [['left', 'ctrl+h'], ['down', 'ctrl+j'], ['up',
 
 for (const name of ['vimdiff', 'gvim', 'nvimdiff', 'lvim', 'neovim']) {
   it(`forwards a chord to foreground ${name}`, async () => {
-    const result = await navigate('left', [foreground(name), ok]);
-    deepStrictEqual(result.calls, [['get', terminal, '--json'], ['keys', terminal, 'ctrl+h']]);
-    deepStrictEqual(result.moves, []);
+    const result = await navigate('left', [foreground(name)]);
+    deepStrictEqual(result.calls, [['get', terminal, '--json']]);
+    deepStrictEqual(result.moves, [['terminal.send_key', {keys: 'ctrl-h', terminal}]]);
   });
 }
 
@@ -81,21 +81,14 @@ it('moves pane focus for a non-editor', async () => {
   deepStrictEqual(result.moves, [['pane.go', {direction: 'right'}]]);
 });
 
-for (const failure of [
-  {name: 'a rejected send', reply: new Error('send rejected'), message: 'send rejected'},
-  {name: 'a non-zero send', reply: {code: 1, stdout: '', stderr: 'send failed'}, message: 'send failed'},
-  {name: 'a failed foreground lookup', reply: {code: 1, stdout: '', stderr: 'lookup failed'}, message: 'lookup failed', lookup: true},
-]) {
-  it(`reports ${failure.name} and closes the overlay`, async () => {
-    const replies = failure.lookup ? [failure.reply] : [foreground('vim'), failure.reply];
-    const result = await navigate('left', replies);
-    deepStrictEqual(result.moves, []);
-    equal(result.notices.length, 1);
-    equal(result.notices[0].level, 'error');
-    equal(result.notices[0].body, failure.message);
-    deepStrictEqual(result.closed, [overlay]);
-  });
-}
+it('reports a failed foreground lookup and closes the overlay', async () => {
+  const result = await navigate('left', [{code: 1, stdout: '', stderr: 'lookup failed'}]);
+  deepStrictEqual(result.moves, []);
+  equal(result.notices.length, 1);
+  equal(result.notices[0].level, 'error');
+  equal(result.notices[0].body, 'lookup failed');
+  deepStrictEqual(result.closed, [overlay]);
+});
 
 for (const name of ['vim', 'bash']) {
   it(`drops the chord when focus changes during the ${name} lookup`, async () => {
