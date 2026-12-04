@@ -30,7 +30,8 @@ const ACTIONS = {
 const DIRECTIONS = { h: "left", j: "down", k: "up", l: "right", left: "left", down: "down", up: "up", right: "right" };
 const SPACE_STEPS = { j: 1, n: 1, k: -1, p: -1 };
 // The sheets use the Keybinds panel's groups (help/main.js) and its action
-// names. Keys show as typed, so case tells n from N. A key with a modifier
+// names. A row's keys pair with the " / " parts of its label. Keys show as
+// typed, so case tells n from N. A key with a modifier
 // (shift-tab) is a GPUI keystroke, shown by formatShortcut.
 const CHEATSHEETS = {
   prefix: ["Prefix", [
@@ -42,21 +43,15 @@ const CHEATSHEETS = {
     ]],
     ["tabs", [
       [["c"], "tab new"],
-      [["n"], "tab next"],
-      [["p"], "tab prev"],
+      [["n", "p"], "tab next / prev"],
       [["1–9"], "tab select 1–9"],
       [["T"], "tab rename"],
       [["X"], "tab close"],
     ]],
     ["panes", [
-      [["s"], "pane split down"],
-      [["v"], "pane split right"],
-      [["h"], "pane go left"],
-      [["j"], "pane go down"],
-      [["k"], "pane go up"],
-      [["l"], "pane go right"],
-      [["Tab"], "pane next"],
-      [["shift-tab"], "pane prev"],
+      [["s", "v"], "pane split down / right"],
+      [["h", "j", "k", "l"], "pane go left / down / up / right"],
+      [["Tab", "shift-tab"], "pane next / prev"],
       [["x"], "pane close"],
       [["z"], "pane zoom"],
       [["g"], "pane navigate"],
@@ -73,24 +68,20 @@ const CHEATSHEETS = {
   spaces: ["Space navigation", [
     ["spaces", [
       [["1–9"], "space select 1–9"],
-      [["j", "n"], "space next"],
-      [["k", "p"], "space prev"],
-      [["gg"], "space first"],
-      [["G"], "space last"],
+      [["j", "k"], "space next / prev"],
+      [["n", "p"], "space next / prev"],
+      [["gg", "G"], "space first / last"],
       [["/"], "picker open"],
       [["Enter"], "confirm"],
     ]],
   ]],
   navigate: ["Navigation mode", [
     ["spaces", [
-      [["n"], "space next"],
-      [["p"], "space prev"],
+      [["n", "p"], "space next / prev"],
     ]],
     ["panes", [
-      [["h", "←"], "pane go left"],
-      [["j", "↓"], "pane go down"],
-      [["k", "↑"], "pane go up"],
-      [["l", "→"], "pane go right"],
+      [["h", "j", "k", "l"], "pane go left / down / up / right"],
+      [["←", "↓", "↑", "→"], "pane go left / down / up / right"],
     ]],
   ]],
 };

@@ -91,8 +91,8 @@ it('shows the prefix keys by case, with the Shift glyph only on Shift+Tab', () =
   press('unmapped');
   assert.deepEqual(renderKeys(), [
     'N', 'w', 'W', 'D',
-    'c', 'n', 'p', '1–9', 'T', 'X',
-    's', 'v', 'h', 'j', 'k', 'l', 'Tab', '⇧ Tab', 'x', 'z', 'g',
+    'c', 'n / p', '1–9', 'T', 'X',
+    's / v', 'h / j / k / l', 'Tab / ⇧ Tab', 'x', 'z', 'g',
     '[',
     'b', ',', '?',
   ]);
@@ -110,7 +110,7 @@ it('shows macOS glyphs on macOS', () => {
     press('unmapped');
     const keys = renderKeys();
     assert.equal(keys[0], 'N');
-    assert.ok(keys.includes('⇧Tab'));
+    assert.ok(keys.includes('Tab / ⇧Tab'));
   } finally {
     platform = 'linux';
   }
@@ -128,22 +128,22 @@ it('places keys before their command labels in the popup', () => {
   const content = textIn(prefix.render()).join(' ');
   assert.match(content, /^Prefix \(waiting for a key\) Esc/);
   assert.match(content, /spaces N space new w space browse W space rename/);
-  assert.match(content, /h pane go left j pane go down k pane go up l pane go right/);
-  assert.match(content, /⇧ Tab pane prev/);
+  assert.match(content, /n \/ p tab next \/ prev/);
+  assert.match(content, /s \/ v pane split down \/ right h \/ j \/ k \/ l pane go left \/ down \/ up \/ right Tab \/ ⇧ Tab pane next \/ prev/);
   assert.match(content, /terminal \[ copy mode window b sidebar rail , app settings \? app help$/);
 });
 
 it('shows the space navigation commands after w', () => {
   press('w');
-  assert.deepEqual(renderKeys(), ['1–9', 'j / n', 'k / p', 'gg', 'G', '/', 'Enter']);
-  assert.match(textIn(prefix.render()).join(' '), /j \/ n space next k \/ p space prev gg space first G space last/);
+  assert.deepEqual(renderKeys(), ['1–9', 'j / k', 'n / p', 'gg / G', '/', 'Enter']);
+  assert.match(textIn(prefix.render()).join(' '), /j \/ k space next \/ prev n \/ p space next \/ prev gg \/ G space first \/ last/);
 });
 
 it('shows the repeatable navigation commands after g', () => {
   press('g');
-  assert.deepEqual(renderKeys(), ['n', 'p', 'h / ←', 'j / ↓', 'k / ↑', 'l / →']);
+  assert.deepEqual(renderKeys(), ['n / p', 'h / j / k / l', '← / ↓ / ↑ / →']);
   assert.deepEqual(dimText, ['Esc', 'spaces', 'panes']);
-  assert.match(textIn(prefix.render()).join(' '), /spaces n space next p space prev panes h \/ ← pane go left j \/ ↓ pane go down k \/ ↑ pane go up l \/ → pane go right/);
+  assert.match(textIn(prefix.render()).join(' '), /spaces n \/ p space next \/ prev panes h \/ j \/ k \/ l pane go left \/ down \/ up \/ right ← \/ ↓ \/ ↑ \/ → pane go left \/ down \/ up \/ right$/);
 });
 
 it('dismisses the overlay without running an action for unmapped n chords', () => {
