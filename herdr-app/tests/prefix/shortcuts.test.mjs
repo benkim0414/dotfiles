@@ -141,9 +141,9 @@ it('shows the space navigation commands after w', () => {
 
 it('shows the repeatable navigation commands after g', () => {
   press('g');
-  assert.deepEqual(renderKeys(), ['j', 'k', 'h / ←', 'l / →', '↑', '↓']);
+  assert.deepEqual(renderKeys(), ['n', 'p', 'h / ←', 'j / ↓', 'k / ↑', 'l / →']);
   assert.deepEqual(dimText, ['Esc', 'spaces', 'panes']);
-  assert.match(textIn(prefix.render()).join(' '), /h \/ ← pane go left l \/ → pane go right/);
+  assert.match(textIn(prefix.render()).join(' '), /spaces n space next p space prev panes h \/ ← pane go left j \/ ↓ pane go down k \/ ↑ pane go up l \/ → pane go right/);
 });
 
 it('dismisses the overlay without running an action for unmapped n chords', () => {
@@ -312,10 +312,20 @@ it('ignores held g events until a second distinct g press in space mode', () => 
   assert.deepEqual(calls, [['space.select', {id: 'space-b'}], ['space.select', {id: 'space-a'}]]);
 });
 
-it('switches spaces in navigation mode without closing the overlay', () => {
+it('switches spaces with n and p in navigation mode without closing the overlay', () => {
   press('g');
-  keyDown({key: 'j', keystroke: 'j'}, ctx);
-  assert.deepEqual(calls, [['space.select', {id: 'space-b'}]]);
+  send('n');
+  send('p');
+  assert.deepEqual(calls, [['space.select', {id: 'space-b'}], ['space.select', {id: 'space-a'}]]);
+});
+
+it('moves between panes with h/j/k/l and arrows in navigation mode', () => {
+  press('g');
+  for (const key of ['h', 'j', 'k', 'l', 'left', 'down', 'up', 'right']) {
+    send(key);
+  }
+  assert.deepEqual(calls, ['left', 'down', 'up', 'right', 'left', 'down', 'up', 'right']
+    .map(direction => ['pane.go', {direction}]));
 });
 
 it('collapses the sidebar to a rail and restores its previous width on prefix b', () => {
