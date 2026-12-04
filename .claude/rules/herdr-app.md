@@ -37,6 +37,9 @@ Only files the person owns:
   `[` opens copy mode (see `mods/copy-mode/`).
   `b` collapses or expands the sidebar. The native direct shortcuts
   (`Cmd+B` on macOS and `Ctrl+Shift+B` on Linux) still hide or show it.
+  The sheet copies the shipped Keybinds panel (`mods/help/`): its groups,
+  sizes, colours, action-name labels and `formatShortcut` key glyphs. It
+  has no filter input, because every key is a command.
 - `mods/copy-mode/`: a vi-style copy mode for the focused terminal. The
   prefix opens it with `[`. It moves Herdr's text selection: a one-cell
   selection is the cursor. `h/j/k/l`, `0`/`^`/`$` and `gg`/`G` move it.
@@ -63,8 +66,8 @@ Only files the person owns:
   away from the cursor row. In a selection, these motions send one
   `terminal.select {at: anchor, to, mode}`. `adjust_selection` steps
   (`line_start`, then `right` per column) can end one cell off the target.
-  Its panel shows the herdr TUI hints with the prefix panel's look
-  (popover, keycaps, UI font). The prefix opens it at the bottom center:
+  Its panel shows the herdr TUI hints in a popover with keycaps and the
+  UI font. The prefix opens it at the bottom center:
   popups have no bottom anchor, so it reads the window size from GPUI's
   global `window.viewport_size()` (the `herdr` import named `window` is
   another function) and gives `openOverlay` that point. The popup grows to
