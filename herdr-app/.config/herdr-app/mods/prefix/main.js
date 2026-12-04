@@ -33,7 +33,7 @@ const SPACE_STEPS = { j: 1, n: 1, k: -1, p: -1 };
 // names. Keys show as typed, so case tells n from N. A key with a modifier
 // (shift-tab) is a GPUI keystroke, shown by formatShortcut.
 const CHEATSHEETS = {
-  prefix: [mac => `${formatShortcut("ctrl-s", mac)} · waiting for a key`, [
+  prefix: ["Prefix", [
     ["spaces", [
       [["N"], "space new"],
       [["w"], "space browse"],
@@ -69,8 +69,8 @@ const CHEATSHEETS = {
       [[","], "app settings"],
       [["?"], "app help"],
     ]],
-  ]],
-  spaces: [() => "Space navigation", [
+  ], "(waiting for a key)"],
+  spaces: ["Space navigation", [
     ["spaces", [
       [["1–9"], "space select 1–9"],
       [["j", "n"], "space next"],
@@ -81,7 +81,7 @@ const CHEATSHEETS = {
       [["Enter"], "confirm"],
     ]],
   ]],
-  navigate: [() => "Navigation mode", [
+  navigate: ["Navigation mode", [
     ["spaces", [
       [["j"], "space next"],
       [["k"], "space prev"],
@@ -336,7 +336,7 @@ export default class Prefix extends View {
   render() {
     const t = theme();
     const mac = window()?.platform === "macos";
-    const [title, groups] = CHEATSHEETS[this.mode];
+    const [title, groups, hint] = CHEATSHEETS[this.mode];
     // The Keybinds panel's layout and sizes (help/main.js), without its filter:
     // every key here is a command.
     return v_flex()
@@ -354,7 +354,9 @@ export default class Prefix extends View {
           .h(22)
           .items_center()
           .justify_between()
-          .child(div().text_size(15).font_semibold().text_color(t.foreground).child(title(mac)))
+          .child(h_flex().items_center().gap(6)
+            .child(div().text_size(15).font_semibold().text_color(t.foreground).child(title))
+            .when(hint, el => el.child(div().text_color(t.dim).child(hint))))
           .child(div().id("prefix-esc").px(6).py(2).rounded(5).text_size(11).text_color(t.dim).cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click(() => closeOverlay(props().overlay)).child("Esc")),
       )
       .child(

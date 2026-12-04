@@ -32,6 +32,7 @@ const div = () => {
   };
   el.children = children => { el.content.push(...children); return el; };
   el.on_key_down = fn => { keyDown = fn; return el; };
+  el.when = (condition, fn) => (condition ? fn(el) : el);
   return el;
 };
 const theme = () => ({accent: 'accent', dim: 'dim', foreground: 'foreground', popover: 'popover', hover: 'hover'});
@@ -100,7 +101,7 @@ it('shows the prefix keys by case, with the Shift glyph only on Shift+Tab', () =
 it('groups the prefix commands under the Keybinds headings', () => {
   press('unmapped');
   renderKeys();
-  assert.deepEqual(dimText, ['Esc', 'spaces', 'tabs', 'panes', 'terminal', 'window']);
+  assert.deepEqual(dimText, ['(waiting for a key)', 'Esc', 'spaces', 'tabs', 'panes', 'terminal', 'window']);
 });
 
 it('shows macOS glyphs on macOS', () => {
@@ -110,7 +111,6 @@ it('shows macOS glyphs on macOS', () => {
     const keys = renderKeys();
     assert.equal(keys[0], 'N');
     assert.ok(keys.includes('⇧Tab'));
-    assert.match(textIn(prefix.render()).join(' '), /^⌃S · waiting for a key/);
   } finally {
     platform = 'linux';
   }
@@ -126,7 +126,7 @@ function textIn(element) {
 it('places keys before their command labels in the popup', () => {
   press('unmapped');
   const content = textIn(prefix.render()).join(' ');
-  assert.match(content, /^Ctrl S · waiting for a key Esc/);
+  assert.match(content, /^Prefix \(waiting for a key\) Esc/);
   assert.match(content, /spaces N space new w space browse W space rename/);
   assert.match(content, /h pane go left j pane go down k pane go up l pane go right/);
   assert.match(content, /⇧ Tab pane prev/);
