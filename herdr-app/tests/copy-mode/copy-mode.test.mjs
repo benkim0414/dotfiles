@@ -464,6 +464,22 @@ it('reads the Enter that ends a search as search, not copy', async () => {
   assert.deepEqual(selection, sel(95, 0));
 });
 
+it('lets typed keys reach the search field', async () => {
+  await open();
+  await send('/');
+  let stopped = 0;
+  const typing = {...ctx, stop_propagation() { stopped++; }};
+  for (const keystroke of ['n', 'shift-n', 'q', 'y', 'space', 'backspace']) {
+    keyDown({key: keystroke.replace(/^.*-/, ''), keystroke}, typing);
+  }
+  assert.equal(stopped, 0);
+  assert.equal(mode.prompt, 'forward');
+  assert.ok(!names().includes('close'));
+  keyDown({key: 'escape', keystroke: 'escape'}, typing);
+  assert.equal(stopped, 1);
+  assert.equal(mode.prompt, null);
+});
+
 it('cancels the search field with Esc and stays in copy mode', async () => {
   await open();
   await send('/');
