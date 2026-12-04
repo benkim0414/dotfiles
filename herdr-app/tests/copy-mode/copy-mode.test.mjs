@@ -308,14 +308,16 @@ it('starts and ends a selection with space like v', async () => {
   assert.deepEqual(selection, sel(89, 4));
 });
 
-it('shows COPY and the keys like the herdr TUI bar', async () => {
+it('shows COPY and the same keys in move and select state', async () => {
   await open();
   const text = () => textIn(mode.render());
   assert.match(text(), /^COPY h\/j\/k\/l w\/b\/e \{ \} move \/ \? search n\/N repeat v\/space select y\/enter copy q\/esc exit$/);
+  const moveText = text();
+  // A selection keeps the same hints: the popup cannot grow.
   await send('v');
-  assert.match(text(), /^COPY h\/j\/k\/l w\/b\/e \{ \} move \/ \? search n\/N repeat v\/space selecting y\/enter copy esc clear q exit$/);
+  assert.equal(text(), moveText);
   await send('v', 'shift-v');
-  assert.match(text(), /^COPY .* selecting /);
+  assert.equal(text(), moveText);
   await send('1', '2');
   assert.match(text(), /^COPY 12 /);
 });
