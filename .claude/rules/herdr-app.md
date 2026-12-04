@@ -52,6 +52,10 @@ Only files the person owns:
   `Ctrl+u`/`Ctrl+d` move it and the view half a page, and `Ctrl+b`/`Ctrl+f`
   a full page. A count repeats a motion (`5k`). `/` and `?` search forward
   and backward (upper case in the query matches case), and `n`/`N` repeat.
+  In move state a search selects the whole match, like tmux's
+  `copy-mode-current-match-style`, and keeps the cursor on its first cell.
+  Herdr has one selection, so other matches get no highlight. In a
+  selection, a search moves only the end, as in tmux.
   While the search field is open, the key handler stops only `Esc` and
   `Enter`: GPUI does not type a stopped key into the field.
   `v` or `space` starts a selection and `V` a line selection. `y` or
