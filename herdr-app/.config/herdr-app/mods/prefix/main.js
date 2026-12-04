@@ -29,55 +29,118 @@ const ACTIONS = {
 
 const DIRECTIONS = { h: "left", l: "right", left: "left", right: "right", up: "up", down: "down" };
 const SPACE_STEPS = { j: 1, n: 1, k: -1, p: -1 };
-const SHORTCUT_ROW_HEIGHT = 20;
-const SHORTCUT_BOTTOM_PADDING = 8;
-
+// The sheets use the Keybinds panel's groups (help/main.js) and its action
+// names. Keys are GPUI keystrokes, shown by formatShortcut.
 const CHEATSHEETS = {
-  prefix: ["Ctrl+S · waiting for a key", [
-    ["New space", "N"],
-    ["Browse spaces", "w"],
-    ["Rename space", "W"],
-    ["Close space", "D"],
-    ["New tab", "c"],
-    ["Next tab", "n"],
-    ["Previous tab", "p"],
-    ["Select tab", "1–9"],
-    ["Rename tab", "T"],
-    ["Close tab", "X"],
-    ["Split down", "s"],
-    ["Split right", "v"],
-    ["Focus left", "h"],
-    ["Focus down", "j"],
-    ["Focus up", "k"],
-    ["Focus right", "l"],
-    ["Next pane", "Tab"],
-    ["Previous pane", "Shift+Tab"],
-    ["Close pane", "x"],
-    ["Zoom pane", "z"],
-    ["Navigation mode", "g"],
-    ["Toggle sidebar rail", "b"],
-    ["Copy mode", "["],
-    ["Settings", ","],
-    ["Help", "?"],
+  prefix: [mac => `${formatShortcut("ctrl-s", mac)} · waiting for a key`, [
+    ["spaces", [
+      [["shift-n"], "space new"],
+      [["w"], "space browse"],
+      [["shift-w"], "space rename"],
+      [["shift-d"], "space close"],
+    ]],
+    ["tabs", [
+      [["c"], "tab new"],
+      [["n"], "tab next"],
+      [["p"], "tab prev"],
+      [["1–9"], "tab select 1–9"],
+      [["shift-t"], "tab rename"],
+      [["shift-x"], "tab close"],
+    ]],
+    ["panes", [
+      [["s"], "pane split down"],
+      [["v"], "pane split right"],
+      [["h"], "pane go left"],
+      [["j"], "pane go down"],
+      [["k"], "pane go up"],
+      [["l"], "pane go right"],
+      [["tab"], "pane next"],
+      [["shift-tab"], "pane prev"],
+      [["x"], "pane close"],
+      [["z"], "pane zoom"],
+      [["g"], "pane navigate"],
+    ]],
+    ["terminal", [
+      [["["], "copy mode"],
+    ]],
+    ["window", [
+      [["b"], "sidebar rail"],
+      [[","], "app settings"],
+      [["?"], "app help"],
+    ]],
   ]],
-  spaces: ["Space navigation", [
-    ["Jump to space", "1–9"],
-    ["Next space", "j", "n"],
-    ["Previous space", "k", "p"],
-    ["First space", "gg"],
-    ["Last space", "G"],
-    ["Open picker", "/"],
-    ["Confirm", "Enter"],
+  spaces: [() => "Space navigation", [
+    ["spaces", [
+      [["1–9"], "space select 1–9"],
+      [["j", "n"], "space next"],
+      [["k", "p"], "space prev"],
+      [["g g"], "space first"],
+      [["shift-g"], "space last"],
+      [["/"], "picker open"],
+      [["enter"], "confirm"],
+    ]],
   ]],
-  navigate: ["Navigation mode", [
-    ["Next space", "j"],
-    ["Previous space", "k"],
-    ["Focus left", "h", "←"],
-    ["Focus right", "l", "→"],
-    ["Focus up", "↑"],
-    ["Focus down", "↓"],
+  navigate: [() => "Navigation mode", [
+    ["spaces", [
+      [["j"], "space next"],
+      [["k"], "space prev"],
+    ]],
+    ["panes", [
+      [["h", "←"], "pane go left"],
+      [["l", "→"], "pane go right"],
+      [["↑"], "pane go up"],
+      [["↓"], "pane go down"],
+    ]],
   ]],
 };
+
+// Copied from the shipped help mod: a mod cannot import from another mod's folder.
+function formatShortcut(keys, mac) {
+  const labels = mac
+    ? { control: "⌃", alt: "⌥", shift: "⇧", platform: "⌘", function: "Fn" }
+    : { control: "Ctrl", alt: "Alt", shift: "⇧", platform: "Super", function: "Fn" };
+  const modifier = new Map([
+    ["ctrl", "control"], ["alt", "alt"], ["shift", "shift"], ["fn", "function"],
+    ["cmd", "platform"], ["super", "platform"], ["win", "platform"],
+    ["secondary", mac ? "platform" : "control"],
+  ]);
+  const keyLabels = new Map([...Object.entries(labels), ["escape", "Esc"], ["pageup", "Page Up"], ["pagedown", "Page Down"]]);
+  const lowerAscii = text => text.replace(/[A-Z]/g, letter => letter.toLowerCase());
+
+  return (keys ?? "").split(/\p{White_Space}+/u).filter(Boolean).map(stroke => {
+    const parts = stroke.split("-");
+    const held = new Set();
+    let key;
+    for (let i = 0; i < parts.length; i++) {
+      const part = parts[i];
+      const lower = lowerAscii(part);
+      const mod = modifier.get(lower);
+      if (mod) {
+        held.add(mod);
+      } else if (i === parts.length - 1) {
+        if (/^[A-Z]$/.test(part)) held.add("shift");
+        key = lower;
+      } else if (parts[i + 1] === "" && stroke.endsWith("-")) {
+        key = "-";
+        break;
+      } else if (parts[i + 1].length > 1 && parts[i + 1].startsWith(">")) {
+        key = part;
+        i++;
+      } else {
+        return stroke;
+      }
+    }
+    // A modifier-only stroke presses the first held key in GPUI's priority order.
+    if (key === undefined) {
+      key = ["shift", "control", "alt", "platform", "function"].find(mod => held.has(mod));
+      if (key === undefined) return stroke;
+      held.delete(key);
+    }
+    const first = [...key][0] ?? "";
+    const label = keyLabels.get(key) ?? first.toUpperCase() + key.slice(first.length);
+    return [...Object.keys(labels).filter(mod => held.has(mod)).map(mod => labels[mod]), label].join(mac ? "" : " ");
+  }).join(", ");
+}
 
 // Copy mode's panel: Herdr's popup at the bottom center, above the status bar.
 // Popups have no bottom anchor, so the point comes from the window's size.
@@ -104,25 +167,14 @@ function openCopyMode() {
   return openOverlay(copyModeOverlay(size));
 }
 
-function keycap(key, t) {
-  return div().flex_none().px(5).rounded(4).border_1().border_color(t.border)
-    .bg(t.surface).text_size(11).font_semibold().text_color(t.accent).child(key);
-}
-
-function alternateKeycaps(keys, t) {
-  return keys.flatMap((key, i) => {
-    const cap = keycap(key, t);
-    if (i === 0) {
-      return [cap];
-    }
-    return [div().text_size(11).text_color(t.muted).child("/"), cap];
-  });
-}
-
-function shortcut([label, ...keys], t) {
-  return h_flex().h(SHORTCUT_ROW_HEIGHT).flex_none().items_center().gap(12)
-    .child(h_flex().w(68).flex_none().items_center().gap(3).children(alternateKeycaps(keys, t)))
-    .child(label);
+function shortcutRow([keys, label], t, mac) {
+  return h_flex()
+    .h(32)
+    .px(8)
+    .rounded(7)
+    .items_center()
+    .child(div().w(190).text_color(t.accent).child(keys.map(key => formatShortcut(key, mac)).join(" / ")))
+    .child(div().text_color(t.foreground).child(label));
 }
 
 function adjacentSpace(list, key) {
@@ -278,26 +330,43 @@ export default class Prefix extends View {
 
   render() {
     const t = theme();
-    const [title, rows] = CHEATSHEETS[this.mode];
+    const mac = window()?.platform === "macos";
+    const [title, groups] = CHEATSHEETS[this.mode];
+    // The Keybinds panel's layout and sizes (help/main.js), without its filter:
+    // every key here is a command.
     return v_flex()
       .id("prefix")
       .track_focus(this.handle)
       .on_key_down((e, cx) => this.key(e, cx))
-      .w_full()
-      .p(14)
-      .gap(8)
-      .rounded(8)
+      .size_full()
+      .min_h(0)
+      .p(18)
+      .gap(14)
       .bg(t.popover)
       .text_size(12)
-      .text_color(t.foreground)
-      .child(h_flex().flex_none().items_center().justify_between().gap(6)
-        .child(div().font_semibold().child(title))
-        .child(h_flex().items_center().gap(5)
-          .child(div().text_color(t.muted).child("Dismiss"))
-          .children(alternateKeycaps(["Esc", "Ctrl+S"], t))))
-      // Keep the final keycap above the popup's clipping edge.
-      .child(v_flex().id("prefix-shortcuts")
-        .max_h(rows.length * SHORTCUT_ROW_HEIGHT + SHORTCUT_BOTTOM_PADDING).overflow_y_scrollbar()
-        .child(v_flex().flex_none().pb(SHORTCUT_BOTTOM_PADDING).children(rows.map(row => shortcut(row, t)))));
+      .child(
+        h_flex()
+          .h(22)
+          .items_center()
+          .justify_between()
+          .child(div().text_size(15).font_semibold().text_color(t.foreground).child(title(mac)))
+          .child(div().id("prefix-esc").px(6).py(2).rounded(5).text_size(11).text_color(t.dim).cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click(() => closeOverlay(props().overlay)).child("Esc")),
+      )
+      .child(
+        v_flex()
+          .flex_1()
+          .min_h(0)
+          .overflow_y_scrollbar()
+          .py(2)
+          .gap(10)
+          .children(
+            groups.map(([name, rows]) =>
+              v_flex()
+                .gap(2)
+                .child(div().text_size(11.5).font_medium().text_color(t.dim).child(name))
+                .children(rows.map(row => shortcutRow(row, t, mac))),
+            ),
+          ),
+      );
   }
 }

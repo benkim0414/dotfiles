@@ -6,22 +6,27 @@ const app = new URL('../../.config/herdr-app/', import.meta.url);
 const calls = [];
 let keyDown;
 let keycaps;
+let dimText;
 let prefix;
 const div = () => {
   const el = { content: [] };
   for (const name of [
-    'p', 'bg', 'text_color', 'track_focus', 'id', 'w_full', 'px', 'items_center',
-    'justify_between', 'gap', 'rounded', 'text_size', 'font_semibold', 'border_color',
-    'flex_none', 'h', 'max_h', 'overflow_y_scrollbar', 'pb', 'w',
+    'p', 'py', 'bg', 'track_focus', 'id', 'size_full', 'min_h', 'flex_1', 'px', 'items_center',
+    'justify_between', 'gap', 'rounded', 'text_size', 'font_semibold', 'font_medium',
+    'h', 'overflow_y_scrollbar', 'w', 'cursor_pointer', 'hover', 'on_click',
   ]) {
     el[name] = () => el;
   }
-  let bordered = false;
-  el.border_1 = () => { bordered = true; return el; };
+  let color;
+  el.text_color = name => { color = name; return el; };
   el.child = text => {
     el.content.push(text);
-    if (bordered && typeof text === 'string') {
-      keycaps.push(text);
+    if (typeof text === 'string') {
+      if (color === 'accent') {
+        keycaps.push(text);
+      } else if (color === 'dim') {
+        dimText.push(text);
+      }
     }
     return el;
   };
@@ -29,7 +34,7 @@ const div = () => {
   el.on_key_down = fn => { keyDown = fn; return el; };
   return el;
 };
-const theme = () => ({});
+const theme = () => ({accent: 'accent', dim: 'dim', foreground: 'foreground', popover: 'popover', hover: 'hover'});
 const props = () => ({overlay: 'test-overlay'});
 const closeOverlay = id => calls.push(['close', id]);
 let activeSpace;
@@ -62,6 +67,7 @@ const Prefix = new Function('View', 'div', 'v_flex', 'h_flex', 'theme', 'props',
 const ctx = {focus_handle: () => ({focus() {}}), stop_propagation() {}, notify() {}};
 function renderKeys() {
   keycaps = [];
+  dimText = [];
   prefix.render();
   return keycaps;
 }
@@ -80,15 +86,32 @@ it('creates a space on prefix Shift+N', () => {
   assert.deepEqual(calls, [['close', 'test-overlay'], ['space.new', {}]]);
 });
 
-it('shows the prefix commands as keycaps without submenu-only keys', () => {
+it('shows the prefix commands in the Keybinds key notation without submenu-only keys', () => {
   press('unmapped');
   assert.deepEqual(renderKeys(), [
-    'Esc', 'Ctrl+S',
-    'N', 'w', 'W', 'D',
-    'c', 'n', 'p', '1–9', 'T', 'X',
-    's', 'v', 'h', 'j', 'k', 'l', 'Tab', 'Shift+Tab', 'x', 'z',
-    'g', 'b', '[', ',', '?',
+    '⇧ N', 'W', '⇧ W', '⇧ D',
+    'C', 'N', 'P', '1–9', '⇧ T', '⇧ X',
+    'S', 'V', 'H', 'J', 'K', 'L', 'Tab', '⇧ Tab', 'X', 'Z', 'G',
+    '[',
+    'B', ',', '?',
   ]);
+});
+
+it('groups the prefix commands under the Keybinds headings', () => {
+  press('unmapped');
+  renderKeys();
+  assert.deepEqual(dimText, ['Esc', 'spaces', 'tabs', 'panes', 'terminal', 'window']);
+});
+
+it('shows macOS glyphs on macOS', () => {
+  platform = 'macos';
+  try {
+    press('unmapped');
+    assert.equal(renderKeys()[0], '⇧N');
+    assert.match(textIn(prefix.render()).join(' '), /^⌃S · waiting for a key/);
+  } finally {
+    platform = 'linux';
+  }
 });
 
 function textIn(element) {
@@ -98,25 +121,27 @@ function textIn(element) {
   return element.content.flatMap(textIn);
 }
 
-it('places keycaps before their command labels in the popup', () => {
+it('places keys before their command labels in the popup', () => {
   press('unmapped');
   const content = textIn(prefix.render()).join(' ');
-  assert.match(content, /N New space w Browse spaces/);
-  assert.match(content, /h Focus left j Focus down k Focus up l Focus right/);
-  assert.match(content, /Shift\+Tab Previous pane/);
-  assert.match(content, /Dismiss Esc \/ Ctrl\+S/);
+  assert.match(content, /^Ctrl S · waiting for a key Esc/);
+  assert.match(content, /spaces ⇧ N space new W space browse ⇧ W space rename/);
+  assert.match(content, /H pane go left J pane go down K pane go up L pane go right/);
+  assert.match(content, /⇧ Tab pane prev/);
+  assert.match(content, /terminal \[ copy mode window B sidebar rail , app settings \? app help$/);
 });
 
-it('shows the space navigation commands as keycaps after w', () => {
+it('shows the space navigation commands after w', () => {
   press('w');
-  assert.deepEqual(renderKeys(), ['Esc', 'Ctrl+S', '1–9', 'j', 'n', 'k', 'p', 'gg', 'G', '/', 'Enter']);
-  assert.match(textIn(prefix.render()).join(' '), /j \/ n Next space k \/ p Previous space gg First space/);
+  assert.deepEqual(renderKeys(), ['1–9', 'J / N', 'K / P', 'G, G', '⇧ G', '/', 'Enter']);
+  assert.match(textIn(prefix.render()).join(' '), /J \/ N space next K \/ P space prev G, G space first/);
 });
 
-it('shows the repeatable navigation commands as keycaps after g', () => {
+it('shows the repeatable navigation commands after g', () => {
   press('g');
-  assert.deepEqual(renderKeys(), ['Esc', 'Ctrl+S', 'j', 'k', 'h', '←', 'l', '→', '↑', '↓']);
-  assert.match(textIn(prefix.render()).join(' '), /h \/ ← Focus left l \/ → Focus right/);
+  assert.deepEqual(renderKeys(), ['J', 'K', 'H / ←', 'L / →', '↑', '↓']);
+  assert.deepEqual(dimText, ['Esc', 'spaces', 'panes']);
+  assert.match(textIn(prefix.render()).join(' '), /H \/ ← pane go left L \/ → pane go right/);
 });
 
 it('dismisses the overlay without running an action for unmapped n chords', () => {
