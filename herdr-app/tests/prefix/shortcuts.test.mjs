@@ -86,14 +86,14 @@ it('creates a space on prefix Shift+N', () => {
   assert.deepEqual(calls, [['close', 'test-overlay'], ['space.new', {}]]);
 });
 
-it('shows the prefix commands in the Keybinds key notation without submenu-only keys', () => {
+it('shows the prefix keys by case, with the Shift glyph only on Shift+Tab', () => {
   press('unmapped');
   assert.deepEqual(renderKeys(), [
-    '⇧ N', 'W', '⇧ W', '⇧ D',
-    'C', 'N', 'P', '1–9', '⇧ T', '⇧ X',
-    'S', 'V', 'H', 'J', 'K', 'L', 'Tab', '⇧ Tab', 'X', 'Z', 'G',
+    'N', 'w', 'W', 'D',
+    'c', 'n', 'p', '1–9', 'T', 'X',
+    's', 'v', 'h', 'j', 'k', 'l', 'Tab', '⇧ Tab', 'x', 'z', 'g',
     '[',
-    'B', ',', '?',
+    'b', ',', '?',
   ]);
 });
 
@@ -107,7 +107,9 @@ it('shows macOS glyphs on macOS', () => {
   platform = 'macos';
   try {
     press('unmapped');
-    assert.equal(renderKeys()[0], '⇧N');
+    const keys = renderKeys();
+    assert.equal(keys[0], 'N');
+    assert.ok(keys.includes('⇧Tab'));
     assert.match(textIn(prefix.render()).join(' '), /^⌃S · waiting for a key/);
   } finally {
     platform = 'linux';
@@ -125,23 +127,23 @@ it('places keys before their command labels in the popup', () => {
   press('unmapped');
   const content = textIn(prefix.render()).join(' ');
   assert.match(content, /^Ctrl S · waiting for a key Esc/);
-  assert.match(content, /spaces ⇧ N space new W space browse ⇧ W space rename/);
-  assert.match(content, /H pane go left J pane go down K pane go up L pane go right/);
+  assert.match(content, /spaces N space new w space browse W space rename/);
+  assert.match(content, /h pane go left j pane go down k pane go up l pane go right/);
   assert.match(content, /⇧ Tab pane prev/);
-  assert.match(content, /terminal \[ copy mode window B sidebar rail , app settings \? app help$/);
+  assert.match(content, /terminal \[ copy mode window b sidebar rail , app settings \? app help$/);
 });
 
 it('shows the space navigation commands after w', () => {
   press('w');
-  assert.deepEqual(renderKeys(), ['1–9', 'J / N', 'K / P', 'G, G', '⇧ G', '/', 'Enter']);
-  assert.match(textIn(prefix.render()).join(' '), /J \/ N space next K \/ P space prev G, G space first/);
+  assert.deepEqual(renderKeys(), ['1–9', 'j / n', 'k / p', 'gg', 'G', '/', 'Enter']);
+  assert.match(textIn(prefix.render()).join(' '), /j \/ n space next k \/ p space prev gg space first G space last/);
 });
 
 it('shows the repeatable navigation commands after g', () => {
   press('g');
-  assert.deepEqual(renderKeys(), ['J', 'K', 'H / ←', 'L / →', '↑', '↓']);
+  assert.deepEqual(renderKeys(), ['j', 'k', 'h / ←', 'l / →', '↑', '↓']);
   assert.deepEqual(dimText, ['Esc', 'spaces', 'panes']);
-  assert.match(textIn(prefix.render()).join(' '), /H \/ ← pane go left L \/ → pane go right/);
+  assert.match(textIn(prefix.render()).join(' '), /h \/ ← pane go left l \/ → pane go right/);
 });
 
 it('dismisses the overlay without running an action for unmapped n chords', () => {

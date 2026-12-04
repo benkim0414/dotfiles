@@ -30,22 +30,23 @@ const ACTIONS = {
 const DIRECTIONS = { h: "left", l: "right", left: "left", right: "right", up: "up", down: "down" };
 const SPACE_STEPS = { j: 1, n: 1, k: -1, p: -1 };
 // The sheets use the Keybinds panel's groups (help/main.js) and its action
-// names. Keys are GPUI keystrokes, shown by formatShortcut.
+// names. Keys show as typed, so case tells n from N. A key with a modifier
+// (shift-tab) is a GPUI keystroke, shown by formatShortcut.
 const CHEATSHEETS = {
   prefix: [mac => `${formatShortcut("ctrl-s", mac)} · waiting for a key`, [
     ["spaces", [
-      [["shift-n"], "space new"],
+      [["N"], "space new"],
       [["w"], "space browse"],
-      [["shift-w"], "space rename"],
-      [["shift-d"], "space close"],
+      [["W"], "space rename"],
+      [["D"], "space close"],
     ]],
     ["tabs", [
       [["c"], "tab new"],
       [["n"], "tab next"],
       [["p"], "tab prev"],
       [["1–9"], "tab select 1–9"],
-      [["shift-t"], "tab rename"],
-      [["shift-x"], "tab close"],
+      [["T"], "tab rename"],
+      [["X"], "tab close"],
     ]],
     ["panes", [
       [["s"], "pane split down"],
@@ -54,7 +55,7 @@ const CHEATSHEETS = {
       [["j"], "pane go down"],
       [["k"], "pane go up"],
       [["l"], "pane go right"],
-      [["tab"], "pane next"],
+      [["Tab"], "pane next"],
       [["shift-tab"], "pane prev"],
       [["x"], "pane close"],
       [["z"], "pane zoom"],
@@ -74,10 +75,10 @@ const CHEATSHEETS = {
       [["1–9"], "space select 1–9"],
       [["j", "n"], "space next"],
       [["k", "p"], "space prev"],
-      [["g g"], "space first"],
-      [["shift-g"], "space last"],
+      [["gg"], "space first"],
+      [["G"], "space last"],
       [["/"], "picker open"],
-      [["enter"], "confirm"],
+      [["Enter"], "confirm"],
     ]],
   ]],
   navigate: [() => "Navigation mode", [
@@ -167,13 +168,17 @@ function openCopyMode() {
   return openOverlay(copyModeOverlay(size));
 }
 
+function keyLabel(key, mac) {
+  return key.includes("-") ? formatShortcut(key, mac) : key;
+}
+
 function shortcutRow([keys, label], t, mac) {
   return h_flex()
     .h(32)
     .px(8)
     .rounded(7)
     .items_center()
-    .child(div().w(190).text_color(t.accent).child(keys.map(key => formatShortcut(key, mac)).join(" / ")))
+    .child(div().w(190).text_color(t.accent).child(keys.map(key => keyLabel(key, mac)).join(" / ")))
     .child(div().text_color(t.foreground).child(label));
 }
 
