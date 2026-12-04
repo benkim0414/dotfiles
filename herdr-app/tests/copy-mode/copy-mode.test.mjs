@@ -112,10 +112,10 @@ const InputState = {new: () => ({
   on: (event, fn) => { inputHandlers[event] = fn; return true; },
 })};
 const Input = {new: () => div()};
-const [CopyMode, copyKey, target, viewText, wordMotion, paragraphMotion, findMatch] = new Function(
+const [CopyMode, copyKey, target, viewText, wordMotion, paragraphMotion, findMatch, lineEnd] = new Function(
   'View', 'div', 'h_flex', 'run', 'props', 'focused', 'closeOverlay', 'theme', 'terminals', 'panes', 'settings',
   'terminalRows', 'InputState', 'Input',
-  `${source}\nreturn [CopyMode, copyKey, target, viewText, wordMotion, paragraphMotion, findMatch];`,
+  `${source}\nreturn [CopyMode, copyKey, target, viewText, wordMotion, paragraphMotion, findMatch, lineEnd];`,
 )(class {}, div, div, run, props, focused, closeOverlay, theme, terminals, panes, settings, terminalRows, InputState, Input);
 const ctx = {focus_handle: () => ({focus() {}}), stop_propagation() {}, notify() {}, sleep: frame};
 let mode;
@@ -210,8 +210,9 @@ it('reads 0 without a count as the line start', async () => {
   await open();
   await send('0');
   assert.deepEqual(selection, sel(90, 0));
+  // "line 90": the last non-blank cell, not the last column.
   await send('shift-4');
-  assert.deepEqual(selection, sel(90, COLS - 1));
+  assert.deepEqual(selection, sel(90, 6));
   await send('^');
   assert.deepEqual(selection, sel(90, 0));
 });
@@ -417,7 +418,6 @@ it('maps keys to steps and motions to cells without side effects', () => {
   assert.deepEqual(copyKey({...start, count: '3'}, 'shift-g').actions, [['move', 'bottom', 1, false]]);
   const g = {cols: 80, total: 100, len: 20};
   assert.deepEqual(target({row: 5, col: 5}, 'half_up', 1, g), {row: 0, col: 5});
-  assert.deepEqual(target({row: 5, col: 5}, 'line_end', 1, g), {row: 5, col: 79});
 });
 
 // A text of 100 lines: `text(rows)` puts the given lines at those rows.
@@ -597,4 +597,47 @@ it('reads terminalRows cells as blanks, wide characters and wrapped rows', () =>
   const none = viewText(() => null, 10);
   assert.deepEqual(none.cells(3), []);
   assert.equal(none.wrapped(3), false);
+});
+
+it('moves to the last non-blank cell of the line with $, not the last column', async () => {
+  lines = textWith({88: 'abc   ', 89: '', 90: {text: 'x'.repeat(80), wrapped: true}, 91: 'tail  '});
+  cursorAt = {row: 88, col: 0};
+  await open();
+  await send('$');
+  assert.deepEqual(selection, sel(88, 2));
+  // An empty row goes to column 0.
+  await send('j', '$');
+  assert.deepEqual(selection, sel(89, 0));
+  // A wrapped line: $ follows the wrap to the end of the logical line.
+  await send('j', '0', '$');
+  assert.deepEqual(selection, sel(91, 3));
+  // A count does not repeat $.
+  await send('k', '0', '3', '$');
+  assert.deepEqual(selection, sel(91, 3));
+  assert.equal(widest, 1);
+  assert.ok(!names().includes('terminal.adjust_selection'));
+});
+
+it('sets the moving end of a selection with one terminal.select to the line end on $', async () => {
+  lines = textWith({90: 'open the door   '});
+  cursorAt = {row: 90, col: 5};
+  await open();
+  await send('v');
+  calls = [];
+  await send('$');
+  assert.deepEqual(selection, sel(90, 5, 90, 12));
+  assert.ok(!names().includes('terminal.adjust_selection'));
+  assert.deepEqual(calls.filter(([name]) => name === 'terminal.select').map(([, a]) => [a.at, a.to, a.mode]), [
+    [{row: 90, col: 5}, {row: 90, col: 12}, 'cell'],
+  ]);
+});
+
+it('ends $ on the first cell of a wide character', () => {
+  const read = (from, count) => ({total: 2, rows: [
+    {cells: [{text: 'a', wide: false}, {text: '한', wide: true}, {text: '', wide: false}], wrapped: false},
+    {cells: [], wrapped: false},
+  ].slice(from, from + count)});
+  const text = viewText(read, 2);
+  assert.deepEqual(lineEnd(text, {row: 0, col: 0}), {row: 0, col: 1});
+  assert.deepEqual(lineEnd(text, {row: 1, col: 0}), {row: 1, col: 0});
 });

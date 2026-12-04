@@ -26,6 +26,7 @@ const MOTIONS = {
 // Motions that need the terminal's text (read with `terminalRows`).
 const TEXT = new Set([
   "word_next", "word_back", "word_end", "bigword_next", "bigword_back", "bigword_end", "para_up", "para_down",
+  "line_end",
 ]);
 const SEARCH = { "/": "forward", slash: "forward", "?": "backward", "shift-?": "backward", "shift-/": "backward" };
 // Motions that a count does not repeat.
@@ -146,8 +147,6 @@ export function target(at, motion, times, g) {
     col = 0;
   } else if (motion === "line_start") {
     col = 0;
-  } else if (motion === "line_end") {
-    col = g.cols - 1;
   }
   return { row: clamp(row, 0, g.total - 1), col: clamp(col, 0, g.cols - 1) };
 }
@@ -311,6 +310,23 @@ export function paragraphMotion(text, at, motion) {
     r += dir;
   }
   return { row: clamp(r, 0, last), col: 0 };
+}
+
+// $: the last non-blank cell of the line, with Herdr's wraps followed, as in vi.
+// A line with no text goes to column 0. A wide character's second cell ("") is not a stop.
+export function lineEnd(text, at) {
+  let end = { row: at.row, col: 0 };
+  for (let r = at.row; r < text.total; r++) {
+    text.cells(r).forEach((ch, col) => {
+      if (ch !== "" && ch.trim() !== "") {
+        end = { row: r, col };
+      }
+    });
+    if (!text.wrapped(r)) {
+      break;
+    }
+  }
+  return end;
 }
 
 // Row r as a string, with the cell column of each UTF-16 index.
@@ -517,7 +533,9 @@ export default class CopyMode extends View {
     const text = await this.loadText(g);
     let to = this.cursor;
     for (let i = 0; i < times; i++) {
-      if (motion.startsWith("para_")) {
+      if (motion === "line_end") {
+        to = lineEnd(text, to);
+      } else if (motion.startsWith("para_")) {
         to = paragraphMotion(text, to, motion);
       } else {
         to = wordMotion(text, to, motion);
