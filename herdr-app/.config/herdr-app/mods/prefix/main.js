@@ -27,7 +27,7 @@ const ACTIONS = {
   "shift-?": ["app.help", {}],
 };
 
-const DIRECTIONS = { h: "left", l: "right", left: "left", right: "right", up: "up", down: "down" };
+const DIRECTIONS = { h: "left", j: "down", k: "up", l: "right", left: "left", down: "down", up: "up", right: "right" };
 const SPACE_STEPS = { j: 1, n: 1, k: -1, p: -1 };
 // The sheets use the Keybinds panel's groups (help/main.js) and its action
 // names. Keys show as typed, so case tells n from N. A key with a modifier
@@ -83,14 +83,14 @@ const CHEATSHEETS = {
   ]],
   navigate: ["Navigation mode", [
     ["spaces", [
-      [["j"], "space next"],
-      [["k"], "space prev"],
+      [["n"], "space next"],
+      [["p"], "space prev"],
     ]],
     ["panes", [
       [["h", "←"], "pane go left"],
+      [["j", "↓"], "pane go down"],
+      [["k", "↑"], "pane go up"],
       [["l", "→"], "pane go right"],
-      [["↑"], "pane go up"],
-      [["↓"], "pane go down"],
     ]],
   ]],
 };
@@ -309,7 +309,7 @@ export default class Prefix extends View {
       return this.spaceKey(key, overlay);
     }
     if (this.mode === "navigate") {
-      if (key === "j" || key === "k") {
+      if (key === "n" || key === "p") {
         const next = adjacentSpace(spaces(), key);
         if (next) {
           run("space.select", { id: next.id });
