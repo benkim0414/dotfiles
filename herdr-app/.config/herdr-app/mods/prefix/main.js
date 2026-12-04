@@ -30,22 +30,23 @@ const ACTIONS = {
 const DIRECTIONS = { h: "left", l: "right", left: "left", right: "right", up: "up", down: "down" };
 const SPACE_STEPS = { j: 1, n: 1, k: -1, p: -1 };
 // The sheets use the Keybinds panel's groups (help/main.js) and its action
-// names. Keys are GPUI keystrokes, shown by formatShortcut.
+// names. Keys show as typed, so case tells n from N. A key with a modifier
+// (shift-tab) is a GPUI keystroke, shown by formatShortcut.
 const CHEATSHEETS = {
-  prefix: [mac => `${formatShortcut("ctrl-s", mac)} · waiting for a key`, [
+  prefix: ["Prefix", [
     ["spaces", [
-      [["shift-n"], "space new"],
+      [["N"], "space new"],
       [["w"], "space browse"],
-      [["shift-w"], "space rename"],
-      [["shift-d"], "space close"],
+      [["W"], "space rename"],
+      [["D"], "space close"],
     ]],
     ["tabs", [
       [["c"], "tab new"],
       [["n"], "tab next"],
       [["p"], "tab prev"],
       [["1–9"], "tab select 1–9"],
-      [["shift-t"], "tab rename"],
-      [["shift-x"], "tab close"],
+      [["T"], "tab rename"],
+      [["X"], "tab close"],
     ]],
     ["panes", [
       [["s"], "pane split down"],
@@ -54,7 +55,7 @@ const CHEATSHEETS = {
       [["j"], "pane go down"],
       [["k"], "pane go up"],
       [["l"], "pane go right"],
-      [["tab"], "pane next"],
+      [["Tab"], "pane next"],
       [["shift-tab"], "pane prev"],
       [["x"], "pane close"],
       [["z"], "pane zoom"],
@@ -68,19 +69,19 @@ const CHEATSHEETS = {
       [[","], "app settings"],
       [["?"], "app help"],
     ]],
-  ]],
-  spaces: [() => "Space navigation", [
+  ], "(waiting for a key)"],
+  spaces: ["Space navigation", [
     ["spaces", [
       [["1–9"], "space select 1–9"],
       [["j", "n"], "space next"],
       [["k", "p"], "space prev"],
-      [["g g"], "space first"],
-      [["shift-g"], "space last"],
+      [["gg"], "space first"],
+      [["G"], "space last"],
       [["/"], "picker open"],
-      [["enter"], "confirm"],
+      [["Enter"], "confirm"],
     ]],
   ]],
-  navigate: [() => "Navigation mode", [
+  navigate: ["Navigation mode", [
     ["spaces", [
       [["j"], "space next"],
       [["k"], "space prev"],
@@ -167,13 +168,17 @@ function openCopyMode() {
   return openOverlay(copyModeOverlay(size));
 }
 
+function keyLabel(key, mac) {
+  return key.includes("-") ? formatShortcut(key, mac) : key;
+}
+
 function shortcutRow([keys, label], t, mac) {
   return h_flex()
     .h(32)
     .px(8)
     .rounded(7)
     .items_center()
-    .child(div().w(190).text_color(t.accent).child(keys.map(key => formatShortcut(key, mac)).join(" / ")))
+    .child(div().w(190).text_color(t.accent).child(keys.map(key => keyLabel(key, mac)).join(" / ")))
     .child(div().text_color(t.foreground).child(label));
 }
 
@@ -331,7 +336,7 @@ export default class Prefix extends View {
   render() {
     const t = theme();
     const mac = window()?.platform === "macos";
-    const [title, groups] = CHEATSHEETS[this.mode];
+    const [title, groups, hint] = CHEATSHEETS[this.mode];
     // The Keybinds panel's layout and sizes (help/main.js), without its filter:
     // every key here is a command.
     return v_flex()
@@ -349,7 +354,9 @@ export default class Prefix extends View {
           .h(22)
           .items_center()
           .justify_between()
-          .child(div().text_size(15).font_semibold().text_color(t.foreground).child(title(mac)))
+          .child(h_flex().items_center().gap(6)
+            .child(div().text_size(15).font_semibold().text_color(t.foreground).child(title))
+            .when(hint, el => el.child(div().text_color(t.dim).child(hint))))
           .child(div().id("prefix-esc").px(6).py(2).rounded(5).text_size(11).text_color(t.dim).cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click(() => closeOverlay(props().overlay)).child("Esc")),
       )
       .child(

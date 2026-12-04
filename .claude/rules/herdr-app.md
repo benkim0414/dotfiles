@@ -38,8 +38,10 @@ Only files the person owns:
   `b` collapses or expands the sidebar. The native direct shortcuts
   (`Cmd+B` on macOS and `Ctrl+Shift+B` on Linux) still hide or show it.
   The sheet copies the shipped Keybinds panel (`mods/help/`): its groups,
-  sizes, colours, action-name labels and `formatShortcut` key glyphs. It
-  has no filter input, because every key is a command.
+  sizes, colours and action-name labels. Keys show as typed, so case tells
+  `n` from `N`. Only `Shift+Tab` uses a glyph, from the panel's
+  `formatShortcut` (`⇧Tab`). It has no filter input, because every key
+  is a command.
 - `mods/copy-mode/`: a vi-style copy mode for the focused terminal. The
   prefix opens it with `[`. It moves Herdr's text selection: a one-cell
   selection is the cursor. `h/j/k/l`, `0`/`^`/`$` and `gg`/`G` move it.
