@@ -331,14 +331,18 @@ function rowText(text, r) {
   return { s, cols };
 }
 
-// The next match of query from `at` (not at `at` itself), wrapping around.
 // Upper case in the query makes the search match case.
+const caseFold = (query) => {
+  const exact = query !== query.toLowerCase();
+  return (s) => exact ? s : s.toLowerCase();
+};
+
+// The next match of query from `at` (not at `at` itself), wrapping around.
 export function findMatch(text, at, query, dir) {
   if (!query) {
     return null;
   }
-  const exact = query !== query.toLowerCase();
-  const norm = (s) => exact ? s : s.toLowerCase();
+  const norm = caseFold(query);
   const q = norm(query);
   const n = text.total;
   for (let i = 0; i <= n; i++) {
@@ -360,6 +364,20 @@ export function findMatch(text, at, query, dir) {
     }
   }
   return null;
+}
+
+// The last cell of the match of query that starts at `at`. A match stays in one row.
+export function matchEnd(text, at, query) {
+  const norm = caseFold(query);
+  const q = norm(query);
+  const { s, cols } = rowText(text, at.row);
+  const line = norm(s);
+  for (let idx = cols.indexOf(at.col); idx >= 0 && cols[idx] === at.col; idx++) {
+    if (line.startsWith(q, idx)) {
+      return { row: at.row, col: cols[idx + q.length - 1] };
+    }
+  }
+  return at;
 }
 
 // adjust_selection directions for select state. Half pages step a line at a time.
@@ -552,7 +570,15 @@ export default class CopyMode extends View {
       }
       to = next;
     }
-    await this.jump(to, selecting);
+    if (selecting) {
+      await this.jump(to, true);
+      return;
+    }
+    // Show the whole match, like tmux's current-match style. The cursor stays on its
+    // first cell, so the next motion or v starts there.
+    this.cursor = to;
+    run("terminal.select", { terminal: this.terminal, at: to, to: matchEnd(text, to, this.search.query), mode: "cell" });
+    await this.follow(to.row, 0);
   }
 
   // Enter in the search field: search, then give the keys back to copy mode.

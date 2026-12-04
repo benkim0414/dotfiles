@@ -95,7 +95,8 @@ const terminalRows = (t, from, count) => {
   const all = lines ?? Array.from({length: total}, (_, i) => `line ${i}`);
   const rows = all.slice(from, from + count).map(line => {
     const {text, wrapped = false} = typeof line === 'string' ? {text: line} : line;
-    const cells = [...text].map(ch => ({text: ch, wide: false}));
+    // Han characters take two cells, as in a terminal.
+    const cells = [...text].map(ch => ({text: ch, wide: /\p{Script=Han}/u.test(ch)}));
     while (cells.length < COLS) {
       cells.push({text: '', wide: false});
     }
@@ -443,16 +444,32 @@ it('searches forward with / and backward with ?, and repeats with n and N', asyn
   await mode.idle;
   await frame();
   assert.match(textIn(mode.render()), /Pattern not found: Needle/);
+  // The current match shows as a selection, like tmux's current-match style.
   await searchFor('/', 'needle');
-  assert.deepEqual(selection, sel(95, 3));
+  assert.deepEqual(selection, sel(95, 3, 95, 8));
   await send('n');
-  assert.deepEqual(selection, sel(50, 4));
+  assert.deepEqual(selection, sel(50, 4, 50, 9));
   await send('shift-n');
-  assert.deepEqual(selection, sel(95, 3));
+  assert.deepEqual(selection, sel(95, 3, 95, 8));
   await searchFor('shift-/', 'needle');
-  assert.deepEqual(selection, sel(50, 4));
+  assert.deepEqual(selection, sel(50, 4, 50, 9));
   assert.equal(offset, 50);
-  assert.equal(widest, 1);
+  assert.equal(widest, 6);
+  // The cursor stays on the first character: the next motion starts there.
+  await send('l');
+  assert.deepEqual(selection, sel(50, 5));
+  await searchFor('/', 'needle');
+  await send('v');
+  assert.deepEqual(selection, sel(95, 3));
+});
+
+it('shows the whole match for wide characters and matched case', async () => {
+  lines = textWith({95: 'a 漢字b'});
+  await open();
+  await searchFor('/', '字B');
+  assert.match(textIn(mode.render()), /Pattern not found/);
+  await searchFor('/', '字b');
+  assert.deepEqual(selection, sel(95, 4, 95, 6));
 });
 
 it('reads the Enter that ends a search as search, not copy', async () => {
@@ -461,7 +478,7 @@ it('reads the Enter that ends a search as search, not copy', async () => {
   await searchFor('/', 'needle');
   await send('enter');
   assert.ok(!names().includes('terminal.copy'));
-  assert.deepEqual(selection, sel(95, 0));
+  assert.deepEqual(selection, sel(95, 0, 95, 5));
 });
 
 it('lets typed keys reach the search field', async () => {
