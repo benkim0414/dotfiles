@@ -34,6 +34,11 @@ Only files the person owns:
   `gg`/`G` switch to the first/last space. `Enter` confirms the current space
   and closes the overlay. `Esc` also closes the overlay.
   `/` opens the original picker.
+  `a` opens agent navigation with the same keys. It uses `agent.select`,
+  `agent.next` and `agent.prev`, so it follows the order that the sidebar's
+  `agents` mod publishes with `setAgentOrder` (pins first, then its sort).
+  A mod cannot read that order, so `j`/`k` follow Herdr's steps and can
+  wrap at the ends. `G` selects index `agents().length`.
   `[` opens copy mode (see `mods/copy-mode/`).
   `b` collapses or expands the sidebar. The native direct shortcuts
   (`Cmd+B` on macOS and `Ctrl+Shift+B` on Linux) still hide or show it.
