@@ -760,7 +760,7 @@ export default class CopyMode extends View {
       .bg(t.popover)
       .text_size(12)
       .text_color(t.foreground)
-      .child(div().flex_none().font_semibold().child(title))
+      .child(div().flex_none().text_size(15).font_semibold().child(title))
       .children(body);
   }
 }
