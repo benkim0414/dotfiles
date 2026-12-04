@@ -45,6 +45,8 @@ Only files the person owns:
 - `mods/copy-mode/`: a vi-style copy mode for the focused terminal. The
   prefix opens it with `[`. It moves Herdr's text selection: a one-cell
   selection is the cursor. `h/j/k/l`, `0`/`^`/`$` and `gg`/`G` move it.
+  `$` goes to the last non-blank cell of the line and follows Herdr's
+  wraps. On a line with no text it goes to column 0.
   `w`/`b`/`e` move by words, `W`/`B`/`E` by blank-separated WORDs (as in
   tmux), and `{`/`}` by paragraphs.
   `Ctrl+u`/`Ctrl+d` move it and the view half a page, and `Ctrl+b`/`Ctrl+f`
@@ -61,7 +63,7 @@ Only files the person owns:
   `adjust_selection` step would flash a line or a page. `focused().selection`
   shows a command's result a frame late, so the mod waits before it reads it.
   Herdr has no word motions and `terminal.search` only opens the find bar, so
-  word, paragraph and search motions read Herdr's own rows with
+  word, paragraph, `$` and search motions read Herdr's own rows with
   `terminalRows()`, 128 rows at a time, only the blocks a motion reaches.
   Its rows use the selection's row numbers and keep Herdr's wraps. Do not
   use `hc read`: it gives logical lines, and wrapping them again moves rows
