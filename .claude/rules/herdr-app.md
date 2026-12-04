@@ -22,6 +22,8 @@ Only files the person owns:
   of the `vim-herdr-navigation` plugin). Each key runs
   `mod.open:vim-nav-<direction>`. The mod opens as an invisible 1x1 popup,
   sends the chord to a foreground Vim or runs `pane.go`, and closes itself.
+  It sends the chord with `terminal.send_key`. Do not use `hc keys`: it
+  waits for ~3 s of quiet, so a chord typed just after other keys arrives late.
   The four files are the same apart from the `DIRECTION` line, and a test
   checks this. `mod.open` takes no props, and Herdr refuses an import from
   another mod's folder. The Neovim side is
