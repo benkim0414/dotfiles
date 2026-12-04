@@ -52,6 +52,8 @@ Only files the person owns:
   `Ctrl+u`/`Ctrl+d` move it and the view half a page, and `Ctrl+b`/`Ctrl+f`
   a full page. A count repeats a motion (`5k`). `/` and `?` search forward
   and backward (upper case in the query matches case), and `n`/`N` repeat.
+  While the search field is open, the key handler stops only `Esc` and
+  `Enter`: GPUI does not type a stopped key into the field.
   `v` or `space` starts a selection and `V` a line selection. `y` or
   `Enter` copies and closes. In move state they copy the cursor line. `q`,
   `Esc` or `Ctrl+c` close without copying. In a selection, as in the TUI,

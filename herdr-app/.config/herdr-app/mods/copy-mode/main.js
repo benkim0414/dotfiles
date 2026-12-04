@@ -664,22 +664,25 @@ export default class CopyMode extends View {
   }
 
   key(e, cx) {
-    cx.stop_propagation();
-    if (this.closed) {
-      return;
-    }
     let key = e.keystroke;
     if (e.key === "escape") {
       key = "escape";
     }
-    if (this.prompt) {
+    if (this.prompt && !this.closed) {
+      // Stop only Esc and Enter: a stopped key does not reach the search field as text.
       if (key === "escape") {
+        cx.stop_propagation();
         this.prompt = null;
         this.handle.focus();
         cx.notify();
       } else if (key === "enter") {
+        cx.stop_propagation();
         this.submit(false);
       }
+      return;
+    }
+    cx.stop_propagation();
+    if (this.closed) {
       return;
     }
     if (key === "enter" && this.swallowEnter) {
