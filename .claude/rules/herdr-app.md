@@ -55,8 +55,10 @@ Only files the person owns:
   `v` or `space` starts a selection and `V` a line selection. `y` or
   `Enter` copies and closes. In move state they copy the cursor line. `q`,
   `Esc` or `Ctrl+c` close without copying. In a selection, as in the TUI,
-  `Esc` clears it and the panel shows `selecting`, `esc clear` and
-  `q exit`. Closing returns a scrolled view to the bottom.
+  `Esc` clears it. The panel keeps the same hints in a selection: Herdr
+  cannot resize an open popup, so the panel does not grow for the TUI's
+  `selecting`, `esc clear` and `q exit`. Closing returns a scrolled view
+  to the bottom.
   In move state the mod selects the target cell directly, from the size in
   `terminals()` and `panes()[].scroll`, and scrolls the view itself:
   `terminal.select` does not scroll and fails outside the history. A wider
@@ -71,7 +73,7 @@ Only files the person owns:
   `terminal.select {at: anchor, to, mode}`. `adjust_selection` steps
   (`line_start`, then `right` per column) can end one cell off the target.
   Its panel shows the herdr TUI hints in a popover with keycaps and the
-  UI font. The prefix opens it at the bottom center:
+  UI font. Its `COPY` title uses the prefix title size (15, semibold). The prefix opens it at the bottom center:
   popups have no bottom anchor, so it reads the window size from GPUI's
   global `window.viewport_size()` (the `herdr` import named `window` is
   another function) and gives `openOverlay` that point. The popup grows to

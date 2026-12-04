@@ -48,17 +48,6 @@ const HINTS = [
   [["y/enter"], "copy"],
   [["q/esc"], "exit"],
 ];
-// While a selection is open, Esc clears it and only q exits, as in the TUI.
-const SELECTING_HINTS = [
-  [["h/j/k/l", "w/b/e", "{ }"], "move"],
-  [["/", "?"], "search"],
-  [["n/N"], "repeat"],
-  [["v/space"], "selecting"],
-  [["y/enter"], "copy"],
-  [["esc"], "clear"],
-  [["q"], "exit"],
-];
-
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 
 // Maps one keystroke to the next state and the steps to run, without side effects.
@@ -742,8 +731,7 @@ export default class CopyMode extends View {
     } else if (this.message) {
       body = [label(this.message).text_color(t.muted)];
     } else {
-      const hints = this.state.mode === "move" ? HINTS : SELECTING_HINTS;
-      body = hints.map(([keys, text]) => h_flex().flex_none().items_center().gap(6)
+      body = HINTS.map(([keys, text]) => h_flex().flex_none().items_center().gap(6)
         .child(h_flex().flex_none().items_center().gap(3).children(keys.map(keycap)))
         .child(label(text)));
     }
