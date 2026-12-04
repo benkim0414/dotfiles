@@ -46,6 +46,7 @@ const run = (...args) => {
   }
 };
 const spaces = () => [{id: 'space-a'}, {id: 'space-b'}, {id: 'space-c'}];
+const agents = () => [{address: 'agent-a'}, {address: 'agent-b'}, {address: 'agent-c'}];
 const focused = () => ({space: activeSpace, tab: 'tab-a', pane: 'pane-a'});
 const panes = () => [{tab: 'tab-a', pane: 'pane-a'}, {tab: 'tab-b', pane: 'pane-b'}, {tab: 'tab-a', pane: 'pane-c'}, {tab: 'tab-a', pane: 'pane-d'}];
 const state = new Map();
@@ -64,7 +65,7 @@ const setShared = (key, value) => state.set(key, value);
 const source = readFileSync(new URL('mods/prefix/main.js', app), 'utf8')
   .replace(/^import .*;$/gm, '').replace('export default ', '');
 const openOverlay = spec => calls.push(['openOverlay', spec]);
-const Prefix = new Function('View', 'div', 'v_flex', 'h_flex', 'theme', 'props', 'closeOverlay', 'openOverlay', 'run', 'spaces', 'focused', 'panes', 'layout', 'window', 'shared', 'setShared', `${source}\nreturn Prefix;`)(class {}, div, div, div, theme, props, closeOverlay, openOverlay, run, spaces, focused, panes, layout, window, shared, setShared);
+const Prefix = new Function('View', 'div', 'v_flex', 'h_flex', 'theme', 'props', 'closeOverlay', 'openOverlay', 'run', 'spaces', 'focused', 'panes', 'layout', 'window', 'shared', 'setShared', 'agents', `${source}\nreturn Prefix;`)(class {}, div, div, div, theme, props, closeOverlay, openOverlay, run, spaces, focused, panes, layout, window, shared, setShared, agents);
 const ctx = {focus_handle: () => ({focus() {}}), stop_propagation() {}, notify() {}};
 function renderKeys() {
   keycaps = [];
@@ -91,6 +92,7 @@ it('shows the prefix keys by case, with the Shift glyph only on Shift+Tab', () =
   press('unmapped');
   assert.deepEqual(renderKeys(), [
     'N', 'w', 'W', 'D',
+    'a',
     'c', 'n / p', '1–9', 'T', 'X',
     's / v', 'h / j / k / l', 'Tab / ⇧ Tab', 'x', 'z', 'g',
     '[',
@@ -101,7 +103,7 @@ it('shows the prefix keys by case, with the Shift glyph only on Shift+Tab', () =
 it('groups the prefix commands under the Keybinds headings', () => {
   press('unmapped');
   renderKeys();
-  assert.deepEqual(dimText, ['(waiting for a key)', 'Esc', 'spaces', 'tabs', 'panes', 'terminal', 'window']);
+  assert.deepEqual(dimText, ['(waiting for a key)', 'Esc', 'spaces', 'agents', 'tabs', 'panes', 'terminal', 'window']);
 });
 
 it('shows macOS glyphs on macOS', () => {
@@ -128,6 +130,7 @@ it('places keys before their command labels in the popup', () => {
   const content = textIn(prefix.render()).join(' ');
   assert.match(content, /^Prefix \(waiting for a key\) Esc/);
   assert.match(content, /spaces N space new w space browse W space rename/);
+  assert.match(content, /agents a agent browse tabs/);
   assert.match(content, /n \/ p tab next \/ prev/);
   assert.match(content, /s \/ v pane split down \/ right h \/ j \/ k \/ l pane go left \/ down \/ up \/ right Tab \/ ⇧ Tab pane next \/ prev/);
   assert.match(content, /terminal \[ copy mode window b sidebar rail , app settings \? app help$/);
@@ -310,6 +313,59 @@ it('ignores held g events until a second distinct g press in space mode', () => 
   assert.deepEqual(calls, [['space.select', {id: 'space-b'}]]);
   send('g');
   assert.deepEqual(calls, [['space.select', {id: 'space-b'}], ['space.select', {id: 'space-a'}]]);
+});
+
+it('shows the agent navigation commands after a', () => {
+  press('a');
+  assert.deepEqual(renderKeys(), ['1–9', 'j / k', 'n / p', 'gg / G', '/', 'Enter']);
+  assert.deepEqual(dimText, ['Esc', 'agents']);
+  assert.match(textIn(prefix.render()).join(' '), /^Agent navigation Esc agents 1–9 agent select 1–9 j \/ k agent next \/ prev n \/ p agent next \/ prev gg \/ G agent first \/ last \/ picker open Enter confirm$/);
+});
+
+it('jumps directly to an agent by number on prefix a', () => {
+  press('a');
+  assert.deepEqual(calls, []);
+  send('3');
+  assert.deepEqual(calls, [['close', 'test-overlay'], ['agent.select', {index: 3}]]);
+});
+
+it('keeps agent mode open when a digit has no matching agent', () => {
+  press('a');
+  send('0');
+  send('4');
+  send('2', 'alt-2');
+  assert.deepEqual(calls, []);
+  send('escape');
+  assert.deepEqual(calls, [['close', 'test-overlay']]);
+});
+
+it('opens the original picker on prefix a then slash', () => {
+  press('a');
+  send('/');
+  assert.deepEqual(calls, [['close', 'test-overlay'], ['mod.open', {name: 'picker'}]]);
+});
+
+it('steps through agents in sidebar order with j/k and n/p without closing', () => {
+  press('a');
+  for (const key of ['j', 'k', 'n', 'p']) {
+    send(key);
+  }
+  send('j', 'j', true);
+  assert.deepEqual(calls, ['agent.next', 'agent.prev', 'agent.next', 'agent.prev', 'agent.next'].map(name => [name, {}]));
+  send('enter');
+  assert.deepEqual(calls.at(-1), ['close', 'test-overlay']);
+  assert.equal(calls.length, 6);
+});
+
+it('jumps to the last agent on Shift+G and the first on gg', () => {
+  press('a');
+  send('g', 'shift-g');
+  assert.deepEqual(calls, [['agent.select', {index: 3}]]);
+  send('g');
+  send('g', 'g', true);
+  assert.equal(calls.length, 1);
+  send('g');
+  assert.deepEqual(calls[1], ['agent.select', {index: 1}]);
 });
 
 it('switches spaces with n and p in navigation mode without closing the overlay', () => {

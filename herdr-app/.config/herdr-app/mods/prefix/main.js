@@ -1,7 +1,7 @@
 // The shared Ctrl+S keymap. Use the full keystroke so n and Shift+N differ.
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { run, props, focused, closeOverlay, openOverlay, theme, spaces, panes, layout, window, shared, setShared } from "herdr";
+import { run, props, focused, closeOverlay, openOverlay, theme, spaces, agents, panes, layout, window, shared, setShared } from "herdr";
 
 const ACTIONS = {
   "shift-n": ["space.new", {}],
@@ -27,8 +27,11 @@ const ACTIONS = {
   "shift-?": ["app.help", {}],
 };
 
+const SUBMODES = { w: "spaces", a: "agents", g: "navigate" };
 const DIRECTIONS = { h: "left", j: "down", k: "up", l: "right", left: "left", down: "down", up: "up", right: "right" };
 const SPACE_STEPS = { j: 1, n: 1, k: -1, p: -1 };
+// agent.next/prev/select follow the order the sidebar's agents mod publishes.
+const AGENT_STEPS = { j: "agent.next", n: "agent.next", k: "agent.prev", p: "agent.prev" };
 // The sheets use the Keybinds panel's groups (help/main.js) and its action
 // names. A row's keys pair with the " / " parts of its label. Keys show as
 // typed, so case tells n from N. A key with a modifier
@@ -40,6 +43,9 @@ const CHEATSHEETS = {
       [["w"], "space browse"],
       [["W"], "space rename"],
       [["D"], "space close"],
+    ]],
+    ["agents", [
+      [["a"], "agent browse"],
     ]],
     ["tabs", [
       [["c"], "tab new"],
@@ -71,6 +77,16 @@ const CHEATSHEETS = {
       [["j", "k"], "space next / prev"],
       [["n", "p"], "space next / prev"],
       [["gg", "G"], "space first / last"],
+      [["/"], "picker open"],
+      [["Enter"], "confirm"],
+    ]],
+  ]],
+  agents: ["Agent navigation", [
+    ["agents", [
+      [["1–9"], "agent select 1–9"],
+      [["j", "k"], "agent next / prev"],
+      [["n", "p"], "agent next / prev"],
+      [["gg", "G"], "agent first / last"],
       [["/"], "picker open"],
       [["Enter"], "confirm"],
     ]],
@@ -279,6 +295,36 @@ export default class Prefix extends View {
     }
   }
 
+  agentKey(key, overlay) {
+    const doubleG = key === "g" && this.pendingG;
+    this.pendingG = key === "g" && !doubleG;
+    if (this.pendingG) {
+      return;
+    }
+    if (key === "/") {
+      closeOverlay(overlay);
+      return run("mod.open", { name: "picker" });
+    }
+    const count = agents().length;
+    if (/^[1-9]$/.test(key)) {
+      if (Number(key) <= count) {
+        closeOverlay(overlay);
+        return run("agent.select", { index: Number(key) });
+      }
+      return;
+    }
+    if (doubleG && count > 0) {
+      run("agent.select", { index: 1 });
+    } else if (key === "shift-g" && count > 0) {
+      run("agent.select", { index: count });
+    } else if (Object.hasOwn(AGENT_STEPS, key)) {
+      run(AGENT_STEPS[key], {});
+    } else {
+      return;
+    }
+    this.handle.focus();
+  }
+
   key(e, cx) {
     cx.stop_propagation();
     const key = e.keystroke;
@@ -286,17 +332,20 @@ export default class Prefix extends View {
     if (e.key === "escape" || key === "ctrl-s") {
       return closeOverlay(overlay);
     }
-    if (this.mode === "prefix" && (key === "w" || key === "g")) {
-      this.mode = key === "w" ? "spaces" : "navigate";
+    if (this.mode === "prefix" && Object.hasOwn(SUBMODES, key)) {
+      this.mode = SUBMODES[key];
       cx.notify();
       return;
     }
-    if (this.mode === "spaces") {
+    if (this.mode === "spaces" || this.mode === "agents") {
       if (key === "enter") {
         return closeOverlay(overlay);
       }
       if (key === "g" && e.is_held) {
         return;
+      }
+      if (this.mode === "agents") {
+        return this.agentKey(key, overlay);
       }
       return this.spaceKey(key, overlay);
     }
