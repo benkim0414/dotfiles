@@ -27,7 +27,8 @@
       "skills": [],
       "prompts": [],
       "themes": []
-    }
+    },
+    "../../workspace/local-projects/packages/pi"
   ],
   "tuiMode": "regular",
   "defaultTools": [
