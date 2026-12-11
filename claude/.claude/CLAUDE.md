@@ -1,10 +1,12 @@
 # Worktrees
 
 - Before the first change to any file in a git repo, make a worktree
-  in the repo: `git worktree add .worktrees/<branch> -b <branch>`. Then
-  call `EnterWorktree` with its `path`. Make every edit inside that
+  in the repo: `git worktree add .claude/worktrees/<branch> -b <branch>`.
+  Then call `EnterWorktree` with its `path`. Make every edit inside that
   worktree.
-- The repo's `.gitignore` lists `.worktrees/`.
+- Keep worktrees under `.claude/worktrees/`. `EnterWorktree` asks for
+  approval for a path outside it, and no allow rule stops that prompt.
+- The repo's `.gitignore` lists `.claude/worktrees/`.
 - Reading, searching and running read-only commands need no worktree.
 - If the session is already in a worktree, keep working there.
 - Skip only when the user says so for this task, or the directory is not
