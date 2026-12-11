@@ -108,6 +108,10 @@ of truth for the rule lists.
 - `mcp__atlassian__*` and `mcp__slack__*` are allowed. Exact-name `ask` rules
   re-gate their destructive and outward-facing tools (Slack posts, Jira and
   Confluence deletes and moves, page restrictions).
+- `EnterWorktree` is in `allow`, but a `path` outside `.claude/worktrees/`
+  prompts anyway. An allow rule does not stop that prompt. Only
+  `bypassPermissions` does. The global `CLAUDE.md` puts worktrees under
+  `.claude/worktrees/` for this reason.
 - Per-repo overrides go in that repo's gitignored
   `.claude/settings.local.json`. Arrays concatenate with the user settings.
 
