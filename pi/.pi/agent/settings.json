@@ -2,7 +2,7 @@
   "$schema": "https://pi.dev/schemas/settings.schema.json",
   "defaultModel": "amazon/ergo-1.0-ultrafast",
   "defaultProvider": "opengateway",
-  "lastChangelogVersion": "1.8.0",
+  "lastChangelogVersion": "1.10.0",
   "theme": "dark",
   "defaultProjectTrust": "ask",
   "enableSkillCommands": true,
