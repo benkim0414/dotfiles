@@ -139,6 +139,18 @@ hot-reload: restart the app if the change does not show. Run
 `herdr-app check herdr-app/.config/herdr-app/mods/<name>/` after each mod
 edit.
 
+## Omarchy upgrades
+
+Omarchy migrations run `omarchy-refresh-herdr-app`. It replaces a regular
+`~/.config/herdr-app/keys.json` with Omarchy's default keymap and saves the
+old file as `keys.json.bak.<time>`. The default has no `ctrl-s` prefix and
+no vim-nav keys. The script keeps a symlinked `keys.json`, so `keys.json`
+must stay the Stow link. `tests/stow/run.sh` checks this when the script is
+installed.
+
+If an upgrade replaced it, move `keys.json` aside and run
+`bash herdr-app/install.sh` again from the main checkout.
+
 ## Per-device setup
 
 1. On macOS, install with `brew bundle --file=Brewfile` or keep your existing
