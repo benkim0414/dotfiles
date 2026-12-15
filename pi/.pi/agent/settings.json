@@ -1,4 +1,6 @@
 {
+  "collapseChangelog": true,
+  "quietStartup": true,
   "$schema": "https://pi.dev/schemas/settings.schema.json",
   "defaultModel": "amazon/ergo-1.0-ultrafast",
   "defaultProvider": "opengateway",
