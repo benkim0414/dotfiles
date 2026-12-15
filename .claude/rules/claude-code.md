@@ -36,15 +36,22 @@ the mouse wheel scrolls. `/tui fullscreen` writes this key; revert it.
 
 ## Global tools (kept light)
 
-Every session gets one local hook, two vendored skills and one plugin.
+Every session gets one local hook, two vendored skills and two plugins.
 User-scope MCP servers are device-local (`~/.claude.json`), not part of
 this repo.
 
-The one global plugin is `egm@egm`: the
+The first global plugin is `egm@egm`: the
 [Elephant-Goldfish Model](https://github.com/google/elephant-goldfish-model)
 design and review skills (Apache-2.0), from the upstream marketplace. It is
 a plugin, not a vendored skill: the skills read files under
 `${CLAUDE_PLUGIN_ROOT}` and start the plugin's reviewer agents.
+
+The second is `next-steps@claude-community`, from
+[anthropics/claude-plugins-community](https://github.com/anthropics/claude-plugins-community/tree/main/next-steps)
+(MIT). After each turn it suggests up to three next prompts above the input
+box. Press `1`-`3` to put one in the box as a draft, or `0` to dismiss. It
+is a function-hooks mod from a marketplace, so it is not vendored under
+`mods/`.
 
 Other than that, each repo enables its own plugins and MCP servers; for repos shared with teammates, use the gitignored
 `.claude/settings.local.json` and `claude mcp add --scope local`.
