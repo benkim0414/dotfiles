@@ -148,8 +148,10 @@ no vim-nav keys. The script keeps a symlinked `keys.json`, so `keys.json`
 must stay the Stow link. `tests/stow/run.sh` checks this when the script is
 installed.
 
-If an upgrade replaced it, move `keys.json` aside and run
-`bash herdr-app/install.sh` again from the main checkout.
+If an upgrade replaced it, quit Herdr App, move `keys.json` aside and run
+`bash herdr-app/install.sh` again from the main checkout. A running Herdr App
+writes a new default `keys.json` at once when the file is missing, and Stow
+then reports a conflict.
 
 ## Per-device setup
 
