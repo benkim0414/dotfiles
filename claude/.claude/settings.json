@@ -276,13 +276,20 @@
     "command": "$HOME/.claude/statusline.sh"
   },
   "enabledPlugins": {
-    "egm@egm": true
+    "egm@egm": true,
+    "next-steps@claude-community": true
   },
   "extraKnownMarketplaces": {
     "egm": {
       "source": {
         "source": "github",
         "repo": "google/elephant-goldfish-model"
+      }
+    },
+    "claude-community": {
+      "source": {
+        "source": "github",
+        "repo": "anthropics/claude-plugins-community"
       }
     }
   },
