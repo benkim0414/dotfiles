@@ -59,6 +59,7 @@
     "ctrl-shift-l": "layout.switch",
     "f2": "tab.rename",
     "shift-f2": "space.rename",
+    "cmd-shift-t": "mod.open:atuin-threads",
     "ctrl-s": "mod.open:prefix",
     "ctrl-h": "mod.open:vim-nav-left",
     "ctrl-j": "mod.open:vim-nav-down",
