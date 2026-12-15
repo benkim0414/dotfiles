@@ -79,4 +79,24 @@ elif grep -q 'Move the dangling keys.json link aside' "$TMP/upgrade.log" && [[ -
 else
   bad 'installer did not explain how to migrate the legacy link'
 fi
+# Omarchy migrations run omarchy-refresh-herdr-app, which replaces a regular
+# keys.json with the Omarchy default but keeps a symlink.
+refresh="$(command -v omarchy-refresh-herdr-app || true)"
+omarchy="${OMARCHY_PATH:-/usr/share/omarchy}"
+if [[ -z "$refresh" || ! -f "$omarchy/default/herdr-app/keys.json" ]]; then
+  printf '  skip Omarchy key refresh (omarchy-refresh-herdr-app not installed)\n'
+else
+  home="$TMP/omarchy"
+  app="$home/.config/herdr-app"
+  mkdir -p "$app" || exit 2
+  if ! TEST_SYSTEM=Linux PATH="$TMP/bin:$PATH" HOME="$home" bash "$PKG/install.sh" > "$TMP/omarchy.log" 2>&1; then
+    bad 'Omarchy case install'
+  elif ! HOME="$home" HERDR_APP_HOME="$app" OMARCHY_PATH="$omarchy" "$refresh" >> "$TMP/omarchy.log" 2>&1; then
+    bad 'omarchy-refresh-herdr-app failed'
+  elif [[ -L "$app/keys.json" ]] && jq -e '.global["ctrl-s"] == "mod.open:prefix"' "$app/keys.json" >/dev/null; then
+    ok 'Omarchy key refresh keeps the stowed keymap'
+  else
+    bad 'Omarchy key refresh replaced the stowed keymap'
+  fi
+fi
 exit "$fail"
