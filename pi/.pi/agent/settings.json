@@ -32,6 +32,9 @@
     },
     "../../workspace/local-projects/packages/pi"
   ],
+  "extensions": [
+    "-extensions/omarchy/extensions/web-search.ts"
+  ],
   "tuiMode": "regular",
   "defaultTools": [
     "+codemode"
